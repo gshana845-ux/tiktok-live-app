@@ -476,7 +476,7 @@ class ForYouPage extends StatelessWidget {
           icon: const Icon(Icons.upload), label: const Text('UPLOAD FIRST VIDEO')),
       ]));
       return ListView.builder(itemCount: videos.length, itemBuilder: (context, index) =>
-        VideoFeedCard(data: videos[index].data()));
+        VideoFeedCard(videoId: videos[index].id, data: videos[index].data()));
     },
   );
 }
@@ -673,14 +673,23 @@ class _VideoTrimEditorPageState extends State<VideoTrimEditorPage> {
 }
 
 class VideoFeedCard extends StatefulWidget {
+  final String videoId;
   final Map<String, dynamic> data;
-  const VideoFeedCard({super.key, required this.data});
+  const VideoFeedCard({super.key, required this.videoId, required this.data});
   @override
   State<VideoFeedCard> createState() => _VideoFeedCardState();
 }
 class _VideoFeedCardState extends State<VideoFeedCard> {
   VideoPlayerController? controller;
   bool failed = false;
+  bool liked = false;
+  bool following = false;
+  bool actionBusy = false;
+
+  DocumentReference<Map<String, dynamic>> get videoDoc =>
+      FirebaseFirestore.instance.collection('Videos').doc(widget.videoId);
+  User? get currentUser => FirebaseAuth.instance.currentUser;
+
   @override
   void initState() {
     super.initState();
@@ -691,37 +700,182 @@ class _VideoFeedCardState extends State<VideoFeedCard> {
           if (mounted) setState(() => failed = true);
         });
     } else { failed = true; }
+    _loadSocialState();
   }
+
+  Future<void> _loadSocialState() async {
+    final user = currentUser;
+    final creatorId = (widget.data['uid'] ?? '').toString();
+    if (user == null) return;
+    try {
+      final results = await Future.wait([
+        videoDoc.collection('Likes').doc(user.uid).get(),
+        if (creatorId.isNotEmpty && creatorId != user.uid)
+          FirebaseFirestore.instance.collection('Users').doc(creatorId)
+            .collection('Followers').doc(user.uid).get(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        liked = results.first.exists;
+        if (results.length > 1) following = results[1].exists;
+      });
+    } catch (_) {}
+  }
+
+  Future<bool> _requireLogin() async {
+    if (currentUser != null) return true;
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AuthPage()));
+    if (!mounted) return false;
+    await _loadSocialState();
+    return currentUser != null;
+  }
+
+  Future<void> _toggleLike() async {
+    if (actionBusy || !await _requireLogin()) return;
+    final user = currentUser!;
+    final likeRef = videoDoc.collection('Likes').doc(user.uid);
+    setState(() => actionBusy = true);
+    try {
+      await FirebaseFirestore.instance.runTransaction((tx) async {
+        final like = await tx.get(likeRef);
+        final video = await tx.get(videoDoc);
+        final count = (video.data()?['likes'] as num?)?.toInt() ?? 0;
+        if (like.exists) {
+          tx.delete(likeRef);
+          tx.update(videoDoc, {'likes': count > 0 ? count - 1 : 0});
+        } else {
+          tx.set(likeRef, {'uid': user.uid, 'createdAt': FieldValue.serverTimestamp()});
+          tx.update(videoDoc, {'likes': count + 1});
+        }
+      });
+      if (mounted) setState(() => liked = !liked);
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Like could not be saved. Check Firestore rules.')));
+    } finally { if (mounted) setState(() => actionBusy = false); }
+  }
+
+  Future<void> _showComments() async {
+    if (!await _requireLogin()) return;
+    final user = currentUser!;
+    final input = TextEditingController();
+    await showModalBottomSheet<void>(
+      context: context, isScrollControlled: true, backgroundColor: const Color(0xFF171717),
+      builder: (sheetContext) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(sheetContext).viewInsets.bottom),
+        child: SizedBox(height: MediaQuery.of(sheetContext).size.height * .65,
+          child: Column(children: [
+            const Padding(padding: EdgeInsets.all(16), child: Text('COMMENTS',
+              style: TextStyle(color: gold, fontWeight: FontWeight.bold))),
+            Expanded(child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+              stream: videoDoc.collection('Comments').orderBy('createdAt', descending: true).snapshots(),
+              builder: (context, snap) {
+                if (snap.hasError) return const Center(child: Text('Comments could not load.'));
+                if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+                if (snap.data!.docs.isEmpty) return const Center(child: Text('Be the first to comment'));
+                return ListView(children: snap.data!.docs.map((d) {
+                  final item = d.data();
+                  return ListTile(title: Text((item['name'] ?? 'User').toString(),
+                    style: const TextStyle(color: gold, fontSize: 12)),
+                    subtitle: Text((item['text'] ?? '').toString()));
+                }).toList());
+              },
+            )),
+            SafeArea(top: false, child: Padding(padding: const EdgeInsets.all(12),
+              child: Row(children: [
+                Expanded(child: TextField(controller: input, maxLength: 500,
+                  decoration: const InputDecoration(hintText: 'Write a comment', border: OutlineInputBorder()))),
+                IconButton(icon: const Icon(Icons.send, color: gold), onPressed: () async {
+                  final text = input.text.trim();
+                  if (text.isEmpty) return;
+                  await videoDoc.collection('Comments').add({
+                    'uid': user.uid,
+                    'name': user.displayName ?? user.email ?? user.phoneNumber ?? 'User',
+                    'text': text, 'createdAt': FieldValue.serverTimestamp(),
+                  });
+                  await videoDoc.update({'commentsCount': FieldValue.increment(1)});
+                  input.clear();
+                }),
+              ]))),
+          ]),
+        ),
+      ),
+    );
+    input.dispose();
+  }
+
+  Future<void> _toggleFollow() async {
+    final creatorId = (widget.data['uid'] ?? '').toString();
+    if (creatorId.isEmpty || creatorId == currentUser?.uid || actionBusy) return;
+    if (!await _requireLogin()) return;
+    final user = currentUser!;
+    final followRef = FirebaseFirestore.instance.collection('Users').doc(creatorId)
+      .collection('Followers').doc(user.uid);
+    setState(() => actionBusy = true);
+    try {
+      if (following) {
+        await followRef.delete();
+        if (mounted) setState(() => following = false);
+      } else {
+        await followRef.set({'uid': user.uid, 'createdAt': FieldValue.serverTimestamp()});
+        if (mounted) setState(() => following = true);
+      }
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Follow could not be saved. Check Firestore rules.')));
+    } finally { if (mounted) setState(() => actionBusy = false); }
+  }
+
   @override
   void dispose() { controller?.dispose(); super.dispose(); }
+
   @override
   Widget build(BuildContext context) {
     final c = controller;
-    return Card(color: const Color(0xFF171717), clipBehavior: Clip.antiAlias, margin: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+    final creatorId = (widget.data['uid'] ?? '').toString();
+    final isOwnVideo = currentUser?.uid == creatorId;
+    return Card(color: const Color(0xFF171717), clipBehavior: Clip.antiAlias,
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         AspectRatio(aspectRatio: 9 / 14, child: Container(color: black, child: failed
           ? const Center(child: Icon(Icons.broken_image, color: gold, size: 48))
           : c == null || !c.value.isInitialized ? const Center(child: CircularProgressIndicator())
           : GestureDetector(onTap: () { setState(() { c.value.isPlaying ? c.pause() : c.play(); }); },
             child: Stack(fit: StackFit.expand, children: [
-              FittedBox(fit: BoxFit.contain, child: SizedBox(width: c.value.size.width, height: c.value.size.height, child: VideoPlayer(c))),
+              FittedBox(fit: BoxFit.contain, child: SizedBox(width: c.value.size.width,
+                height: c.value.size.height, child: VideoPlayer(c))),
               if (!c.value.isPlaying) const Center(child: Icon(Icons.play_circle, size: 64, color: Colors.white70)),
             ])))),
-        Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text((widget.data['displayName'] ?? 'Creator').toString(), style: const TextStyle(color: gold, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 4), Text((widget.data['caption'] ?? '').toString()),
-          const SizedBox(height: 8), Row(children: [
-            const Icon(Icons.favorite_border, color: gold), const SizedBox(width: 5),
-            Text((widget.data['likes'] ?? 0).toString()), const SizedBox(width: 18),
-            const Icon(Icons.mode_comment_outlined, color: gold), const SizedBox(width: 5),
-            Text((widget.data['commentsCount'] ?? 0).toString()),
-          ]),
-        ])),
+        Padding(padding: const EdgeInsets.all(12), child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(child: Text((widget.data['displayName'] ?? 'Creator').toString(),
+                style: const TextStyle(color: gold, fontWeight: FontWeight.bold))),
+              if (!isOwnVideo && creatorId.isNotEmpty)
+                TextButton(onPressed: actionBusy ? null : _toggleFollow,
+                  child: Text(following ? 'FOLLOWING' : 'FOLLOW',
+                    style: const TextStyle(color: gold, fontWeight: FontWeight.bold))),
+            ]),
+            const SizedBox(height: 4), Text((widget.data['caption'] ?? '').toString()),
+            const SizedBox(height: 8), Row(children: [
+              IconButton(onPressed: actionBusy ? null : _toggleLike,
+                icon: Icon(liked ? Icons.favorite : Icons.favorite_border,
+                  color: liked ? Colors.redAccent : gold)),
+              Text((widget.data['likes'] ?? 0).toString()),
+              const SizedBox(width: 12),
+              IconButton(onPressed: _showComments,
+                icon: const Icon(Icons.mode_comment_outlined, color: gold)),
+              Text((widget.data['commentsCount'] ?? 0).toString()),
+              const Spacer(),
+              IconButton(onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Share is coming soon.'))),
+                icon: const Icon(Icons.share_outlined, color: gold)),
+            ]),
+          ])),
       ]),
     );
   }
 }
-
 class DiscoverPage extends StatelessWidget {
   const DiscoverPage({super.key});
   @override
