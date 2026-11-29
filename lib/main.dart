@@ -7,6 +7,10 @@ import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:crypto/crypto.dart';
 import 'dart:convert';
 import 'dart:math';
+import 'dart:io';
+import 'package:firebase_storage/firebase_storage.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:video_player/video_player.dart';
 import 'firebase_options.dart';
 
 const gold = Color(0xFFD6AD55);
@@ -252,15 +256,20 @@ class _HomePageState extends State<HomePage> {
   int selected = 0;
   @override
   Widget build(BuildContext context) {
-    const pages = [LivePage(), DiscoverPage(), ProfilePage()];
+    const pages = [ForYouPage(), LivePage(), DiscoverPage(), ProfilePage()];
     return Scaffold(
       appBar: AppBar(title: const Text('LIVE STREAM', style: TextStyle(color: gold, fontWeight: FontWeight.bold)),
         actions: [IconButton(tooltip: 'Sign out', onPressed: () => FirebaseAuth.instance.signOut(), icon: const Icon(Icons.logout))]),
       body: pages[selected],
+      floatingActionButton: selected == 0 ? FloatingActionButton.extended(
+        backgroundColor: gold, foregroundColor: black,
+        onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const UploadVideoPage())),
+        icon: const Icon(Icons.add), label: const Text('UPLOAD VIDEO')) : null,
       bottomNavigationBar: NavigationBar(
         backgroundColor: const Color(0xFF141414), selectedIndex: selected,
         onDestinationSelected: (i) => setState(() => selected = i),
         destinations: const [
+          NavigationDestination(icon: Icon(Icons.play_circle), label: 'For You'),
           NavigationDestination(icon: Icon(Icons.live_tv), label: 'Live'),
           NavigationDestination(icon: Icon(Icons.explore), label: 'Discover'),
           NavigationDestination(icon: Icon(Icons.person), label: 'Profile'),
@@ -423,6 +432,166 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
       ]))),
     ]),
   );
+}
+
+class ForYouPage extends StatelessWidget {
+  const ForYouPage({super.key});
+  @override
+  Widget build(BuildContext context) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+    stream: FirebaseFirestore.instance.collection('Videos').where('status', isEqualTo: 'published')
+      .orderBy('createdAt', descending: true).limit(50).snapshots(),
+    builder: (context, snapshot) {
+      if (snapshot.hasError) return const Center(child: Text('Videos could not load. Check Firestore rules.'));
+      if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+      final videos = snapshot.data!.docs;
+      if (videos.isEmpty) return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Icon(Icons.video_library, color: gold, size: 64),
+        const SizedBox(height: 12), const Text('Your For You feed is waiting'),
+        const SizedBox(height: 12), FilledButton.icon(
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const UploadVideoPage())),
+          icon: const Icon(Icons.upload), label: const Text('UPLOAD FIRST VIDEO')),
+      ]));
+      return ListView.builder(itemCount: videos.length, itemBuilder: (context, index) =>
+        VideoFeedCard(data: videos[index].data()));
+    },
+  );
+}
+
+class UploadVideoPage extends StatefulWidget {
+  const UploadVideoPage({super.key});
+  @override
+  State<UploadVideoPage> createState() => _UploadVideoPageState();
+}
+class _UploadVideoPageState extends State<UploadVideoPage> {
+  final picker = ImagePicker();
+  final caption = TextEditingController();
+  XFile? selectedVideo;
+  bool uploading = false;
+  double progress = 0;
+  String? error;
+
+  Future<void> chooseVideo(ImageSource source) async {
+    try {
+      final file = await picker.pickVideo(source: source, maxDuration: const Duration(minutes: 3));
+      if (file != null && mounted) setState(() { selectedVideo = file; error = null; });
+    } catch (e) {
+      if (mounted) setState(() => error = 'Could not open video. Please check permission and try again.');
+    }
+  }
+
+  Future<void> upload() async {
+    final user = FirebaseAuth.instance.currentUser;
+    final file = selectedVideo;
+    if (user == null || file == null) return;
+    setState(() { uploading = true; progress = 0; error = null; });
+    try {
+      final id = FirebaseFirestore.instance.collection('Videos').doc().id;
+      final ref = FirebaseStorage.instance.ref().child('videos/${user.uid}/$id.mp4');
+      final task = ref.putFile(File(file.path), SettableMetadata(contentType: 'video/mp4'));
+      task.snapshotEvents.listen((snap) {
+        if (mounted && snap.totalBytes > 0) setState(() => progress = snap.bytesTransferred / snap.totalBytes);
+      });
+      final result = await task;
+      final url = await result.ref.getDownloadURL();
+      await FirebaseFirestore.instance.collection('Videos').doc(id).set({
+        'videoUrl': url, 'caption': caption.text.trim(), 'uid': user.uid,
+        'displayName': user.displayName ?? user.email ?? user.phoneNumber ?? 'Creator',
+        'status': 'published', 'likes': 0, 'commentsCount': 0,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) setState(() => error = 'Upload failed. Enable Firebase Storage and check Storage rules.');
+    } finally {
+      if (mounted) setState(() => uploading = false);
+    }
+  }
+
+  @override
+  void dispose() { caption.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('UPLOAD VIDEO')),
+    body: ListView(padding: const EdgeInsets.all(16), children: [
+      Container(height: 300, decoration: BoxDecoration(color: const Color(0xFF171717), borderRadius: BorderRadius.circular(16), border: Border.all(color: gold)),
+        child: selectedVideo == null ? const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.video_library, color: gold, size: 60), SizedBox(height: 10), Text('Choose a video to upload')
+        ])) : Center(child: Text('Selected: ${selectedVideo!.name}', textAlign: TextAlign.center)),
+      ),
+      const SizedBox(height: 14),
+      Row(children: [
+        Expanded(child: OutlinedButton.icon(onPressed: uploading ? null : () => chooseVideo(ImageSource.gallery),
+          icon: const Icon(Icons.photo_library), label: const Text('GALLERY'))),
+        const SizedBox(width: 10),
+        Expanded(child: OutlinedButton.icon(onPressed: uploading ? null : () => chooseVideo(ImageSource.camera),
+          icon: const Icon(Icons.videocam), label: const Text('RECORD'))),
+      ]),
+      const SizedBox(height: 14),
+      TextField(controller: caption, maxLength: 2200, maxLines: 3,
+        decoration: const InputDecoration(labelText: 'Write a caption...', border: OutlineInputBorder())),
+      if (uploading) ...[
+        LinearProgressIndicator(value: progress),
+        const SizedBox(height: 8), Text('Uploading ${(progress * 100).toStringAsFixed(0)}%'),
+      ],
+      if (error != null) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(error!, style: const TextStyle(color: Colors.redAccent))),
+      const SizedBox(height: 10),
+      FilledButton.icon(onPressed: uploading || selectedVideo == null ? null : upload,
+        icon: const Icon(Icons.cloud_upload), label: Text(uploading ? 'UPLOADING...' : 'PUBLISH VIDEO')),
+      const SizedBox(height: 12),
+      const Text('Note: video trimming, music, filters and effects will be added in the next editing stage.', style: TextStyle(color: Colors.white60)),
+    ]),
+  );
+}
+
+class VideoFeedCard extends StatefulWidget {
+  final Map<String, dynamic> data;
+  const VideoFeedCard({super.key, required this.data});
+  @override
+  State<VideoFeedCard> createState() => _VideoFeedCardState();
+}
+class _VideoFeedCardState extends State<VideoFeedCard> {
+  VideoPlayerController? controller;
+  bool failed = false;
+  @override
+  void initState() {
+    super.initState();
+    final url = widget.data['videoUrl'] as String?;
+    if (url != null && url.isNotEmpty) {
+      controller = VideoPlayerController.networkUrl(Uri.parse(url))
+        ..initialize().then((_) { if (mounted) setState(() {}); }).catchError((_) {
+          if (mounted) setState(() => failed = true);
+        });
+    } else { failed = true; }
+  }
+  @override
+  void dispose() { controller?.dispose(); super.dispose(); }
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    return Card(color: const Color(0xFF171717), clipBehavior: Clip.antiAlias, margin: const EdgeInsets.fromLTRB(12, 8, 12, 16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        AspectRatio(aspectRatio: 9 / 14, child: Container(color: black, child: failed
+          ? const Center(child: Icon(Icons.broken_image, color: gold, size: 48))
+          : c == null || !c.value.isInitialized ? const Center(child: CircularProgressIndicator())
+          : GestureDetector(onTap: () { setState(() { c.value.isPlaying ? c.pause() : c.play(); }); },
+            child: Stack(fit: StackFit.expand, children: [
+              FittedBox(fit: BoxFit.contain, child: SizedBox(width: c.value.size.width, height: c.value.size.height, child: VideoPlayer(c))),
+              if (!c.value.isPlaying) const Center(child: Icon(Icons.play_circle, size: 64, color: Colors.white70)),
+            ])))),
+        Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text((widget.data['displayName'] ?? 'Creator').toString(), style: const TextStyle(color: gold, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 4), Text((widget.data['caption'] ?? '').toString()),
+          const SizedBox(height: 8), Row(children: [
+            const Icon(Icons.favorite_border, color: gold), const SizedBox(width: 5),
+            Text((widget.data['likes'] ?? 0).toString()), const SizedBox(width: 18),
+            const Icon(Icons.mode_comment_outlined, color: gold), const SizedBox(width: 5),
+            Text((widget.data['commentsCount'] ?? 0).toString()),
+          ]),
+        ])),
+      ]),
+    );
+  }
 }
 
 class DiscoverPage extends StatelessWidget {
