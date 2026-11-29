@@ -34,7 +34,7 @@ jobs:
               end = s.find("}", start)
               if start < 0 or end < 0:
                   raise SystemExit("Could not find settings plugins block")
-              s = s[:end] + '    id("com.google.gms.google-services") version "4.4.4" apply false\\n' + s[end:]
+              s = s[:end] + '    id("com.google.gms.google-services") version "4.4.4" apply false' + chr(10) + s[end:]
               settings.write_text(s)
 
           a = app.read_text()
@@ -43,7 +43,7 @@ jobs:
               end = a.find("}", start)
               if start < 0 or end < 0:
                   raise SystemExit("Could not find app plugins block")
-              a = a[:end] + '    id("com.google.gms.google-services")\\n' + a[end:]
+              a = a[:end] + '    id("com.google.gms.google-services")' + chr(10) + a[end:]
               app.write_text(a)
           PY
 
