@@ -28,7 +28,7 @@ class TikTokLiveApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
-    title: 'Live Stream',
+    title: 'TikTok Live',
     theme: ThemeData(
       brightness: Brightness.dark,
       scaffoldBackgroundColor: black,
@@ -102,6 +102,7 @@ class _AuthPageState extends State<AuthPage> {
           'createdAt': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
       }
+      if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
     } on FirebaseAuthException catch (e) {
       if (mounted) setState(() => message = e.message ?? e.code);
     } catch (e) {
@@ -122,6 +123,7 @@ class _AuthPageState extends State<AuthPage> {
           'uid': user.uid, 'email': user.email, 'createdAt': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
       }
+      if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
     } on FirebaseAuthException catch (e) {
       setState(() => message = e.message ?? e.code);
     } catch (_) {
@@ -138,6 +140,7 @@ class _AuthPageState extends State<AuthPage> {
         phoneNumber: phone.text.trim(),
         verificationCompleted: (credential) async {
           await FirebaseAuth.instance.signInWithCredential(credential);
+          if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
         },
         verificationFailed: (e) {
           if (mounted) setState(() { message = e.message ?? e.code; busy = false; });
@@ -164,6 +167,7 @@ class _AuthPageState extends State<AuthPage> {
           'uid': user.uid, 'phone': user.phoneNumber, 'createdAt': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
       }
+      if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
     } on FirebaseAuthException catch (e) {
       setState(() => message = e.message ?? e.code);
     } finally {
@@ -185,7 +189,7 @@ class _AuthPageState extends State<AuthPage> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const Icon(Icons.wifi_tethering, color: gold, size: 64),
           const SizedBox(height: 12),
-          const Text('LIVE STREAM', textAlign: TextAlign.center,
+          const Text('TIKTOK LIVE', textAlign: TextAlign.center,
             style: TextStyle(color: gold, fontSize: 28, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           const Text('Sign in to join the community', textAlign: TextAlign.center),
@@ -252,7 +256,7 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     const pages = [ForYouPage(), LivePage(), DiscoverPage(), ProfilePage()];
     return Scaffold(
-      appBar: AppBar(title: const Text('LIVE STREAM', style: TextStyle(color: gold, fontWeight: FontWeight.bold)),
+      appBar: AppBar(title: const Text('TIKTOK LIVE', style: TextStyle(color: gold, fontWeight: FontWeight.bold)),
         actions: [
           if (FirebaseAuth.instance.currentUser == null)
             TextButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AuthPage())),
