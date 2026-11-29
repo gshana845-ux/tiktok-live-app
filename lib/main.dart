@@ -8,6 +8,7 @@ import 'package:crypto/crypto.dart';
 import 'dart:convert';
 import 'dart:math';
 import 'dart:io';
+import 'dart:ui' as ui;
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
@@ -597,6 +598,8 @@ class _VideoTrimEditorPageState extends State<VideoTrimEditorPage> {
   bool playing = false;
   bool saving = false;
   String selectedEffect = 'none';
+  final TextEditingController overlayController = TextEditingController();
+  Color overlayColor = Colors.white;
   late final Future<void> loadFuture;
 
   VideoEffect? get chosenEffect {
@@ -620,14 +623,44 @@ class _VideoTrimEditorPageState extends State<VideoTrimEditorPage> {
   }
 
   @override
-  void dispose() { trimmer.dispose(); super.dispose(); }
+  void dispose() { overlayController.dispose(); trimmer.dispose(); super.dispose(); }
+
+  Future<Uint8List> _buildTextOverlay() async {
+    const canvasSize = Size(1080, 1920);
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder);
+    final text = TextPainter(
+      text: TextSpan(
+        text: overlayController.text.trim(),
+        style: TextStyle(
+          color: overlayColor,
+          fontSize: 76,
+          fontWeight: FontWeight.bold,
+          shadows: const [Shadow(color: Colors.black, blurRadius: 10, offset: Offset(2, 3))],
+        ),
+      ),
+      textAlign: TextAlign.center,
+      textDirection: TextDirection.ltr,
+      maxLines: 4,
+    );
+    text.layout(maxWidth: 960);
+    text.paint(canvas, Offset((canvasSize.width - text.width) / 2, 1420));
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(1080, 1920);
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    picture.dispose();
+    if (data == null) throw Exception('Could not create text overlay.');
+    return data.buffer.asUint8List();
+  }
 
   Future<void> saveTrim() async {
     if (saving) return;
     setState(() => saving = true);
     try {
       final effect = chosenEffect;
-      if (effect == null) {
+      final overlayText = overlayController.text.trim();
+      if (effect == null && overlayText.isEmpty) {
         await trimmer.saveTrimmedVideo(
           startValue: startValue,
           endValue: endValue,
@@ -643,6 +676,15 @@ class _VideoTrimEditorPageState extends State<VideoTrimEditorPage> {
         );
       } else {
         final outputPath = '${Directory.systemTemp.path}/tiktok_live_${DateTime.now().microsecondsSinceEpoch}.mp4';
+        final layers = <ImageLayer>[];
+        if (overlayText.isNotEmpty) {
+          final overlayBytes = await _buildTextOverlay();
+          layers.add(ImageLayer(
+            image: EditorLayerImage.memory(overlayBytes),
+            offset: Offset.zero,
+            size: const Size(1080, 1920),
+          ));
+        }
         final data = VideoRenderData(
           videoSegments: [
             VideoSegment(
@@ -651,7 +693,8 @@ class _VideoTrimEditorPageState extends State<VideoTrimEditorPage> {
               endTime: Duration(milliseconds: endValue.round()),
             ),
           ],
-          effects: [effect],
+          effects: effect == null ? const [] : [effect],
+          imageLayers: layers,
           outputFormat: VideoOutputFormat.mp4,
         );
         await ProVideoEditor.instance.renderVideoToFile(outputPath, data);
@@ -691,7 +734,58 @@ class _VideoTrimEditorPageState extends State<VideoTrimEditorPage> {
         if (snapshot.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
         return Column(children: [
           if (saving) const LinearProgressIndicator(),
-          Expanded(child: Center(child: VideoViewer(trimmer: trimmer))),
+          Expanded(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Center(child: VideoViewer(trimmer: trimmer)),
+                if (overlayController.text.trim().isNotEmpty)
+                  Align(
+                    alignment: Alignment.bottomCenter,
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 36, left: 20, right: 20),
+                      child: Text(
+                        overlayController.text,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: overlayColor,
+                          fontSize: 25,
+                          fontWeight: FontWeight.bold,
+                          shadows: const [Shadow(color: Colors.black, blurRadius: 8)],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('ADD TEXT TO VIDEO', style: TextStyle(color: gold, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 6),
+              TextField(
+                controller: overlayController,
+                maxLength: 80,
+                maxLines: 1,
+                decoration: const InputDecoration(
+                  hintText: 'Type text to show on your video...',
+                  isDense: true,
+                  border: OutlineInputBorder(),
+                ),
+                onChanged: (_) { if (mounted) setState(() {}); },
+              ),
+              Wrap(spacing: 8, children: [
+                for (final color in [Colors.white, gold, Colors.redAccent, Colors.lightBlueAccent])
+                  ChoiceChip(
+                    label: Text(color == gold ? 'Gold' : color == Colors.white ? 'White' : color == Colors.redAccent ? 'Red' : 'Blue'),
+                    selected: overlayColor == color,
+                    selectedColor: gold,
+                    onSelected: saving ? null : (_) => setState(() => overlayColor = color),
+                  ),
+              ]),
+            ]),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
