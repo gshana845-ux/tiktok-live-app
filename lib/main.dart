@@ -2,6 +2,11 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:sign_in_with_apple/sign_in_with_apple.dart';
+import 'package:crypto/crypto.dart';
+import 'dart:convert';
+import 'dart:math';
 import 'firebase_options.dart';
 
 const gold = Color(0xFFD6AD55);
@@ -51,6 +56,60 @@ class _AuthPageState extends State<AuthPage> {
   bool phoneMode = false, createAccount = false, busy = false;
   String? verificationId;
   String message = '';
+
+  Future<void> googleAuth() async {
+    setState(() { busy = true; message = ''; });
+    try {
+      final googleUser = await GoogleSignIn().signIn();
+      if (googleUser == null) return;
+      final googleAuth = await googleUser.authentication;
+      final credential = GoogleAuthProvider.credential(
+        accessToken: googleAuth.accessToken,
+        idToken: googleAuth.idToken,
+      );
+      final result = await FirebaseAuth.instance.signInWithCredential(credential);
+      final user = result.user;
+      if (user != null) {
+        await FirebaseFirestore.instance.collection('Users').doc(user.uid).set({
+          'uid': user.uid, 'email': user.email, 'displayName': user.displayName,
+          'photoURL': user.photoURL, 'provider': 'google',
+          'createdAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      }
+    } on FirebaseAuthException catch (e) {
+      if (mounted) setState(() => message = e.message ?? e.code);
+    } catch (e) {
+      if (mounted) setState(() => message = 'Google sign-in failed. Check Firebase Google provider and SHA keys.');
+    } finally { if (mounted) setState(() => busy = false); }
+  }
+
+  Future<void> appleAuth() async {
+    setState(() { busy = true; message = ''; });
+    try {
+      final rawNonce = List<int>.generate(32, (_) => Random.secure().nextInt(256))
+          .map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+      final nonce = sha256.convert(utf8.encode(rawNonce)).toString();
+      final apple = await SignInWithApple.getAppleIDCredential(
+        scopes: [AppleIDAuthorizationScopes.email, AppleIDAuthorizationScopes.fullName],
+        nonce: nonce,
+      );
+      final credential = OAuthProvider('apple.com').credential(
+        idToken: apple.identityToken, rawNonce: rawNonce,
+      );
+      final result = await FirebaseAuth.instance.signInWithCredential(credential);
+      final user = result.user;
+      if (user != null) {
+        await FirebaseFirestore.instance.collection('Users').doc(user.uid).set({
+          'uid': user.uid, 'email': user.email, 'provider': 'apple',
+          'createdAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      }
+    } on FirebaseAuthException catch (e) {
+      if (mounted) setState(() => message = e.message ?? e.code);
+    } catch (e) {
+      if (mounted) setState(() => message = 'Apple sign-in needs Apple Developer and Firebase Apple provider setup.');
+    } finally { if (mounted) setState(() => busy = false); }
+  }
 
   Future<void> emailAuth() async {
     setState(() { busy = true; message = ''; });
@@ -160,6 +219,17 @@ class _AuthPageState extends State<AuthPage> {
             FilledButton(onPressed: busy ? null : verificationId == null ? sendCode : verifyCode,
               child: Text(busy ? 'Please wait...' : verificationId == null ? 'SEND OTP' : 'VERIFY OTP')),
           ],
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: busy ? null : googleAuth,
+            icon: const Icon(Icons.g_mobiledata, size: 28),
+            label: const Text('CONTINUE WITH GOOGLE'),
+          ),
+          OutlinedButton.icon(
+            onPressed: busy ? null : appleAuth,
+            icon: const Icon(Icons.apple),
+            label: const Text('CONTINUE WITH APPLE'),
+          ),
           if (message.isNotEmpty) ...[
             const SizedBox(height: 12),
             Text(message, textAlign: TextAlign.center, style: const TextStyle(color: gold)),
