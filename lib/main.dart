@@ -35,15 +35,7 @@ class TikTokLiveApp extends StatelessWidget {
       colorScheme: const ColorScheme.dark(primary: gold, secondary: gold, surface: Color(0xFF171717)),
       useMaterial3: true,
     ),
-    home: StreamBuilder<User?>(
-      stream: FirebaseAuth.instance.authStateChanges(),
-      builder: (context, state) {
-        if (state.connectionState == ConnectionState.waiting) {
-          return const Scaffold(body: Center(child: CircularProgressIndicator()));
-        }
-        return state.data == null ? const AuthPage() : const HomePage();
-      },
-    ),
+    home: const HomePage(),
   );
 }
 
@@ -81,6 +73,7 @@ class _AuthPageState extends State<AuthPage> {
           'createdAt': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
       }
+      if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
     } on FirebaseAuthException catch (e) {
       if (mounted) setState(() => message = e.message ?? e.code);
     } catch (e) {
@@ -260,15 +253,33 @@ class _HomePageState extends State<HomePage> {
     const pages = [ForYouPage(), LivePage(), DiscoverPage(), ProfilePage()];
     return Scaffold(
       appBar: AppBar(title: const Text('LIVE STREAM', style: TextStyle(color: gold, fontWeight: FontWeight.bold)),
-        actions: [IconButton(tooltip: 'Sign out', onPressed: () => FirebaseAuth.instance.signOut(), icon: const Icon(Icons.logout))]),
+        actions: [
+          if (FirebaseAuth.instance.currentUser == null)
+            TextButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AuthPage())),
+              child: const Text('LOG IN', style: TextStyle(color: gold)))
+          else
+            IconButton(tooltip: 'Sign out', onPressed: () => FirebaseAuth.instance.signOut(), icon: const Icon(Icons.logout)),
+        ]),
       body: pages[selected],
       floatingActionButton: selected == 0 ? FloatingActionButton.extended(
         backgroundColor: gold, foregroundColor: black,
-        onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const UploadVideoPage())),
+        onPressed: () async {
+          if (FirebaseAuth.instance.currentUser == null) {
+            await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AuthPage()));
+            if (FirebaseAuth.instance.currentUser == null || !context.mounted) return;
+          }
+          if (context.mounted) Navigator.of(context).push(MaterialPageRoute(builder: (_) => const UploadVideoPage()));
+        },
         icon: const Icon(Icons.add), label: const Text('UPLOAD VIDEO')) : null,
       bottomNavigationBar: NavigationBar(
         backgroundColor: const Color(0xFF141414), selectedIndex: selected,
-        onDestinationSelected: (i) => setState(() => selected = i),
+        onDestinationSelected: (i) async {
+          if (i == 3 && FirebaseAuth.instance.currentUser == null) {
+            await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AuthPage()));
+            if (FirebaseAuth.instance.currentUser == null) return;
+          }
+          if (mounted) setState(() => selected = i);
+        },
         destinations: const [
           NavigationDestination(icon: Icon(Icons.play_circle), label: 'For You'),
           NavigationDestination(icon: Icon(Icons.live_tv), label: 'Live'),
@@ -291,8 +302,12 @@ class _LivePageState extends State<LivePage> {
   final roomQuery = FirebaseFirestore.instance.collection('LiveRooms');
 
   Future<void> startRoom() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return;
+    var user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AuthPage()));
+      user = FirebaseAuth.instance.currentUser;
+      if (user == null || !mounted) return;
+    }
     final roomTitle = title.text.trim().isEmpty ? 'Live Room' : title.text.trim();
     final doc = await roomQuery.add({
       'hostUid': user.uid,
@@ -368,7 +383,11 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
 
   Future<void> sendMessage() async {
     final text = message.text.trim();
-    if (text.isEmpty || user == null) return;
+    if (text.isEmpty) return;
+    if (user == null) {
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AuthPage()));
+      if (FirebaseAuth.instance.currentUser == null || !mounted) return;
+    }
     message.clear();
     await messages.add({
       'uid': user!.uid,
@@ -777,6 +796,16 @@ class _ProfilePageState extends State<ProfilePage> {
     final dobText = dateOfBirth == null
         ? 'Add your date of birth'
         : '${dateOfBirth!.day.toString().padLeft(2, '0')}-${dateOfBirth!.month.toString().padLeft(2, '0')}-${dateOfBirth!.year}';
+    if (user == null) {
+      return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Icon(Icons.account_circle, color: gold, size: 64),
+        const SizedBox(height: 12),
+        const Text('Watch videos without an account'),
+        const SizedBox(height: 12),
+        FilledButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AuthPage())),
+          child: const Text('CREATE ACCOUNT / LOG IN')),
+      ]));
+    }
     return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
       const Icon(Icons.account_circle, color: gold, size: 64),
       const SizedBox(height: 12),
