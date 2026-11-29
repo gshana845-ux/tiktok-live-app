@@ -1,7 +1,15 @@
 
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'firebase_options.dart';
 
-void main() => runApp(const TikTokLiveApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+  runApp(const TikTokLiveApp());
+}
 
 const gold = Color(0xFFD6AD55);
 const black = Color(0xFF090909);
