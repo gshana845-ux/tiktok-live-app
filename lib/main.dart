@@ -11,6 +11,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:video_player/video_player.dart';
 import 'package:video_trimmer/video_trimmer.dart';
 import 'package:pro_video_editor/pro_video_editor.dart';
@@ -600,6 +601,10 @@ class _VideoTrimEditorPageState extends State<VideoTrimEditorPage> {
   String selectedEffect = 'none';
   final TextEditingController overlayController = TextEditingController();
   Color overlayColor = Colors.white;
+  String? musicPath;
+  String? musicName;
+  double musicVolume = 0.8;
+  double originalVolume = 0.8;
   late final Future<void> loadFuture;
 
   VideoEffect? get chosenEffect {
@@ -624,6 +629,26 @@ class _VideoTrimEditorPageState extends State<VideoTrimEditorPage> {
 
   @override
   void dispose() { overlayController.dispose(); trimmer.dispose(); super.dispose(); }
+
+  Future<void> _chooseMusic() async {
+    if (saving) return;
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.audio,
+      allowMultiple: false,
+    );
+    if (result == null || result.files.isEmpty) return;
+    final file = result.files.single;
+    if (file.path == null) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not access this audio file. Please choose a downloaded audio file.')),
+      );
+      return;
+    }
+    setState(() {
+      musicPath = file.path;
+      musicName = file.name;
+    });
+  }
 
   Future<Uint8List> _buildTextOverlay() async {
     const canvasSize = Size(1080, 1920);
@@ -660,7 +685,8 @@ class _VideoTrimEditorPageState extends State<VideoTrimEditorPage> {
     try {
       final effect = chosenEffect;
       final overlayText = overlayController.text.trim();
-      if (effect == null && overlayText.isEmpty) {
+      final hasMusic = musicPath != null;
+      if (effect == null && overlayText.isEmpty && !hasMusic && originalVolume == 1.0) {
         await trimmer.saveTrimmedVideo(
           startValue: startValue,
           endValue: endValue,
@@ -691,10 +717,14 @@ class _VideoTrimEditorPageState extends State<VideoTrimEditorPage> {
               video: EditorVideo.file(File(widget.videoPath)),
               startTime: Duration(milliseconds: startValue.round()),
               endTime: Duration(milliseconds: endValue.round()),
+              volume: originalVolume,
             ),
           ],
           effects: effect == null ? const [] : [effect],
           imageLayers: layers,
+          audioTracks: hasMusic
+              ? [VideoAudioTrack(path: musicPath!, volume: musicVolume, loop: true)]
+              : const [],
           outputFormat: VideoOutputFormat.mp4,
         );
         await ProVideoEditor.instance.renderVideoToFile(outputPath, data);
@@ -784,6 +814,53 @@ class _VideoTrimEditorPageState extends State<VideoTrimEditorPage> {
                     onSelected: saving ? null : (_) => setState(() => overlayColor = color),
                   ),
               ]),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('ADD MUSIC', style: TextStyle(color: gold, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 6),
+              Row(children: [
+                Expanded(child: Text(
+                  musicName ?? 'No music selected',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white70),
+                )),
+                TextButton.icon(
+                  onPressed: saving ? null : _chooseMusic,
+                  icon: const Icon(Icons.library_music),
+                  label: Text(musicPath == null ? 'CHOOSE' : 'CHANGE'),
+                ),
+                if (musicPath != null)
+                  IconButton(
+                    tooltip: 'Remove music',
+                    onPressed: saving ? null : () => setState(() { musicPath = null; musicName = null; }),
+                    icon: const Icon(Icons.close),
+                  ),
+              ]),
+              if (musicPath != null) ...[
+                Text('Music volume  ${(musicVolume * 100).round()}%', style: const TextStyle(fontSize: 12)),
+                Slider(
+                  value: musicVolume,
+                  min: 0,
+                  max: 1,
+                  divisions: 20,
+                  activeColor: gold,
+                  onChanged: saving ? null : (v) => setState(() => musicVolume = v),
+                ),
+              ],
+              Text('Original video sound  ${(originalVolume * 100).round()}%', style: const TextStyle(fontSize: 12)),
+              Slider(
+                value: originalVolume,
+                min: 0,
+                max: 1,
+                divisions: 20,
+                activeColor: gold,
+                onChanged: saving ? null : (v) => setState(() => originalVolume = v),
+              ),
+              const Text('Music is mixed into the exported video when you tap SAVE.', style: TextStyle(color: Colors.white54, fontSize: 11)),
             ]),
           ),
           Padding(
