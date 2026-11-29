@@ -710,6 +710,135 @@ class ProfilePage extends StatelessWidget {
   Widget build(BuildContext context) => Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
     const Icon(Icons.account_circle, color: gold, size: 64),
     const SizedBox(height: 12),
-    Text(FirebaseAuth.instance.currentUser?.email ?? FirebaseAuth.instance.currentUser?.phoneNumber ?? 'Your profile'),
+    Text(FirebaseAuth.instance.currentUser?.displayName ?? FirebaseAuth.instance.currentUser?.email ?? FirebaseAuth.instance.currentUser?.phoneNumber ?? 'Your profile'),
+    const SizedBox(height: 18),
+    FilledButton.icon(
+      onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsPage())),
+      icon: const Icon(Icons.settings),
+      label: const Text('SETTINGS & PRIVACY'),
+    ),
   ]));
+}
+
+class SettingsPage extends StatefulWidget {
+  const SettingsPage({super.key});
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+class _SettingsPageState extends State<SettingsPage> {
+  bool loading = true;
+  bool saving = false;
+  bool privateAccount = false;
+  bool activityStatus = true;
+  bool allowComments = true;
+  bool pushPreference = true;
+  String? error;
+
+  DocumentReference<Map<String, dynamic>>? get userDoc {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return null;
+    return FirebaseFirestore.instance.collection('Users').doc(user.uid);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    loadSettings();
+  }
+
+  Future<void> loadSettings() async {
+    try {
+      final doc = await userDoc?.get();
+      final data = doc?.data() ?? {};
+      if (!mounted) return;
+      setState(() {
+        privateAccount = data['privateAccount'] == true;
+        activityStatus = data['activityStatus'] != false;
+        allowComments = data['allowComments'] != false;
+        pushPreference = data['pushPreference'] != false;
+        loading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() { loading = false; error = 'Could not load settings. Check your connection.'; });
+    }
+  }
+
+  Future<void> updateSetting(String key, bool value) async {
+    final doc = userDoc;
+    if (doc == null || saving) return;
+    final previous = <String, bool>{
+      'privateAccount': privateAccount,
+      'activityStatus': activityStatus,
+      'allowComments': allowComments,
+      'pushPreference': pushPreference,
+    }[key] ?? false;
+    setState(() {
+      saving = true;
+      if (key == 'privateAccount') privateAccount = value;
+      if (key == 'activityStatus') activityStatus = value;
+      if (key == 'allowComments') allowComments = value;
+      if (key == 'pushPreference') pushPreference = value;
+      error = null;
+    });
+    try {
+      await doc.set({key: value, 'settingsUpdatedAt': FieldValue.serverTimestamp()}, SetOptions(merge: true));
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          if (key == 'privateAccount') privateAccount = previous;
+          if (key == 'activityStatus') activityStatus = previous;
+          if (key == 'allowComments') allowComments = previous;
+          if (key == 'pushPreference') pushPreference = previous;
+          error = 'Could not save. Check your Firestore security rules.';
+        });
+      }
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  Widget settingTile({required IconData icon, required String title, required String subtitle, required String keyName, required bool value}) {
+    return SwitchListTile(
+      secondary: Icon(icon, color: gold),
+      title: Text(title),
+      subtitle: Text(subtitle),
+      value: value,
+      onChanged: saving ? null : (v) => updateSetting(keyName, v),
+      activeColor: gold,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('SETTINGS & PRIVACY')),
+    body: loading
+      ? const Center(child: CircularProgressIndicator())
+      : ListView(padding: const EdgeInsets.symmetric(vertical: 8), children: [
+          const ListTile(title: Text('ACCOUNT', style: TextStyle(color: gold, fontWeight: FontWeight.bold))),
+          ListTile(leading: const Icon(Icons.person_outline), title: const Text('Account information'), subtitle: Text(FirebaseAuth.instance.currentUser?.email ?? FirebaseAuth.instance.currentUser?.phoneNumber ?? 'Signed-in account')),
+          const Divider(),
+          const ListTile(title: Text('PRIVACY', style: TextStyle(color: gold, fontWeight: FontWeight.bold))),
+          settingTile(icon: Icons.lock_outline, title: 'Private account', subtitle: 'Save your preference for a private profile', keyName: 'privateAccount', value: privateAccount),
+          settingTile(icon: Icons.circle, title: 'Activity status', subtitle: 'Save whether you show as active', keyName: 'activityStatus', value: activityStatus),
+          settingTile(icon: Icons.comment_outlined, title: 'Allow comments', subtitle: 'Save your comment preference', keyName: 'allowComments', value: allowComments),
+          const Divider(),
+          const ListTile(title: Text('NOTIFICATIONS', style: TextStyle(color: gold, fontWeight: FontWeight.bold))),
+          settingTile(icon: Icons.notifications_outlined, title: 'Notification preference', subtitle: 'Save your preference for app notifications', keyName: 'pushPreference', value: pushPreference),
+          if (saving) const LinearProgressIndicator(),
+          if (error != null) Padding(padding: const EdgeInsets.all(16), child: Text(error!, style: const TextStyle(color: Colors.redAccent))),
+          const Divider(),
+          ListTile(
+            leading: const Icon(Icons.logout, color: Colors.redAccent),
+            title: const Text('Log out'),
+            onTap: () async {
+              await FirebaseAuth.instance.signOut();
+              if (context.mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+            },
+          ),
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Text('These settings are saved to your account. Enforcing private profiles, comment restrictions and push delivery requires the matching feed and notification services.', style: TextStyle(color: Colors.white54, fontSize: 12)),
+          ),
+        ]),
+  );
 }
