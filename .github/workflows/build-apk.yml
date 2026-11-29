@@ -38,6 +38,8 @@ jobs:
               settings.write_text(s)
 
           a = app.read_text()
+          a = a.replace("minSdk = flutter.minSdkVersion", "minSdk = 24")
+          a = a.replace("minSdkVersion flutter.minSdkVersion", "minSdkVersion 24")
           if "com.google.gms.google-services" not in a:
               start = a.find("plugins {")
               end = a.find("}", start)
