@@ -957,6 +957,9 @@ class _ProfilePageState extends State<ProfilePage> {
   DateTime? dateOfBirth;
   bool loadingDob = true;
   bool savingDob = false;
+  final TextEditingController bioController = TextEditingController();
+  bool loadingBio = true;
+  bool savingBio = false;
 
   @override
   void initState() {
@@ -972,16 +975,66 @@ class _ProfilePageState extends State<ProfilePage> {
     }
     try {
       final doc = await FirebaseFirestore.instance.collection('Users').doc(user.uid).get();
-      final value = doc.data()?['dateOfBirth'];
+      final profile = doc.data() ?? {};
+      final value = profile['dateOfBirth'];
       if (value is String && value.isNotEmpty) {
         dateOfBirth = DateTime.tryParse(value);
       } else if (value is Timestamp) {
         dateOfBirth = value.toDate();
       }
+      bioController.text = (profile['bio'] as String?) ?? '';
     } catch (_) {
       // Keep the profile usable if the profile document cannot be read.
     }
-    if (mounted) setState(() => loadingDob = false);
+    if (mounted) setState(() { loadingDob = false; loadingBio = false; });
+  }
+
+  @override
+  void dispose() {
+    bioController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _editBio() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || savingBio) return;
+    final controller = TextEditingController(text: bioController.text);
+    final updated = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('EDIT BIO'),
+        content: TextField(
+          controller: controller,
+          maxLength: 80,
+          maxLines: 3,
+          decoration: const InputDecoration(
+            hintText: 'Tell people about yourself...',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('CANCEL')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, controller.text.trim()), child: const Text('SAVE')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (updated == null) return;
+    setState(() => savingBio = true);
+    try {
+      await FirebaseFirestore.instance.collection('Users').doc(user.uid).set({
+        'bio': updated,
+        'bioUpdatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      if (mounted) {
+        setState(() => bioController.text = updated);
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Bio saved')));
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not save bio: $e')));
+    } finally {
+      if (mounted) setState(() => savingBio = false);
+    }
   }
 
   Future<void> _chooseDateOfBirth() async {
@@ -1034,7 +1087,22 @@ class _ProfilePageState extends State<ProfilePage> {
       const Icon(Icons.account_circle, color: gold, size: 64),
       const SizedBox(height: 12),
       Text(user?.displayName ?? user?.email ?? user?.phoneNumber ?? 'Your profile'),
-      const SizedBox(height: 16),
+      const SizedBox(height: 8),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 28),
+        child: Text(
+          bioController.text.isEmpty ? 'Add a short bio to introduce yourself' : bioController.text,
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Colors.white70),
+        ),
+      ),
+      const SizedBox(height: 8),
+      OutlinedButton.icon(
+        onPressed: loadingBio || savingBio ? null : _editBio,
+        icon: const Icon(Icons.edit_outlined),
+        label: Text(loadingBio ? 'LOADING BIO...' : savingBio ? 'SAVING BIO...' : 'EDIT BIO'),
+      ),
+      const SizedBox(height: 12),
       OutlinedButton.icon(
         onPressed: loadingDob || savingDob ? null : _chooseDateOfBirth,
         icon: const Icon(Icons.cake_outlined),
