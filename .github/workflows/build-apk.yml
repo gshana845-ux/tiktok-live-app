@@ -18,6 +18,40 @@ jobs:
       - name: Generate Android files
         run: flutter create --platforms=android --org com.shani --project-name stream .
 
+      - name: Configure Google Services Gradle plugin
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          settings = next((p for p in [Path("android/settings.gradle.kts"), Path("android/settings.gradle")] if p.exists()), None)
+          app = next((p for p in [Path("android/app/build.gradle.kts"), Path("android/app/build.gradle")] if p.exists()), None)
+          if settings is None or app is None:
+              raise SystemExit("Android Gradle files were not generated")
+
+          s = settings.read_text()
+          if "com.google.gms.google-services" not in s:
+              match = re.search(r"plugins\\s*\\{", s)
+              if not match:
+                  raise SystemExit("Could not find plugins block in settings Gradle file")
+              end = s.find("}", match.end())
+              if end < 0:
+                  raise SystemExit("Could not close settings plugins block")
+              s = s[:end] + '    id("com.google.gms.google-services") version "4.4.4" apply false\\n' + s[end:]
+              settings.write_text(s)
+
+          a = app.read_text()
+          if "com.google.gms.google-services" not in a:
+              match = re.search(r"plugins\\s*\\{", a)
+              if not match:
+                  raise SystemExit("Could not find plugins block in app Gradle file")
+              end = a.find("}", match.end())
+              if end < 0:
+                  raise SystemExit("Could not close app plugins block")
+              a = a[:end] + '    id("com.google.gms.google-services")\\n' + a[end:]
+              app.write_text(a)
+          PY
+
       - name: Install packages
         run: flutter pub get
 
