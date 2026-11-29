@@ -15,6 +15,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:video_player/video_player.dart';
 import 'package:video_trimmer/video_trimmer.dart';
 import 'package:pro_video_editor/pro_video_editor.dart';
+import 'package:pro_video_editor/pro_video_editor.dart' as pve;
 import 'firebase_options.dart';
 
 const gold = Color(0xFFD6AD55);
@@ -606,7 +607,50 @@ class _VideoTrimEditorPageState extends State<VideoTrimEditorPage> {
   double musicVolume = 0.8;
   double originalVolume = 0.8;
   double playbackSpeed = 1.0;
+  String selectedFilter = 'none';
   late final Future<void> loadFuture;
+
+  List<double>? get selectedColorMatrix {
+    switch (selectedFilter) {
+      case 'mono':
+        return const [
+          0.2126, 0.7152, 0.0722, 0, 0,
+          0.2126, 0.7152, 0.0722, 0, 0,
+          0.2126, 0.7152, 0.0722, 0, 0,
+          0, 0, 0, 1, 0,
+        ];
+      case 'sepia':
+        return const [
+          0.393, 0.769, 0.189, 0, 0,
+          0.349, 0.686, 0.168, 0, 0,
+          0.272, 0.534, 0.131, 0, 0,
+          0, 0, 0, 1, 0,
+        ];
+      case 'warm':
+        return const [
+          1.08, 0, 0, 0, 0.02,
+          0, 1.02, 0, 0, 0,
+          0, 0, 0.90, 0, 0,
+          0, 0, 0, 1, 0,
+        ];
+      case 'cool':
+        return const [
+          0.92, 0, 0, 0, 0,
+          0, 1.02, 0, 0, 0,
+          0, 0, 1.10, 0, 0.02,
+          0, 0, 0, 1, 0,
+        ];
+      case 'vivid':
+        return const [
+          1.20, -0.10, -0.10, 0, 0,
+          -0.10, 1.20, -0.10, 0, 0,
+          -0.10, -0.10, 1.20, 0, 0,
+          0, 0, 0, 1, 0,
+        ];
+      default:
+        return null;
+    }
+  }
 
   VideoEffect? get chosenEffect {
     switch (selectedEffect) {
@@ -723,6 +767,9 @@ class _VideoTrimEditorPageState extends State<VideoTrimEditorPage> {
             ),
           ],
           effects: effect == null ? const [] : [effect],
+          colorFilters: selectedColorMatrix == null
+              ? const []
+              : [pve.ColorFilter(matrix: selectedColorMatrix!)],
           imageLayers: layers,
           audioTracks: hasMusic
               ? [VideoAudioTrack(path: musicPath!, volume: musicVolume, loop: true)]
@@ -770,7 +817,14 @@ class _VideoTrimEditorPageState extends State<VideoTrimEditorPage> {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                Center(child: VideoViewer(trimmer: trimmer)),
+                Center(
+                  child: selectedColorMatrix == null
+                      ? VideoViewer(trimmer: trimmer)
+                      : ColorFiltered(
+                          colorFilter: ColorFilter.matrix(selectedColorMatrix!),
+                          child: VideoViewer(trimmer: trimmer),
+                        ),
+                ),
                 if (overlayController.text.trim().isNotEmpty)
                   Align(
                     alignment: Alignment.bottomCenter,
@@ -877,6 +931,22 @@ class _VideoTrimEditorPageState extends State<VideoTrimEditorPage> {
                     selected: playbackSpeed == speed,
                     selectedColor: gold,
                     onSelected: saving ? null : (_) => setState(() => playbackSpeed = speed),
+                  ),
+              ]),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('COLOR FILTERS', style: TextStyle(color: gold, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 6),
+              Wrap(spacing: 7, runSpacing: 6, children: [
+                for (final filter in ['none', 'mono', 'sepia', 'warm', 'cool', 'vivid'])
+                  ChoiceChip(
+                    label: Text(filter == 'none' ? 'Original' : filter.toUpperCase()),
+                    selected: selectedFilter == filter,
+                    selectedColor: gold,
+                    onSelected: saving ? null : (_) => setState(() => selectedFilter = filter),
                   ),
               ]),
             ]),
