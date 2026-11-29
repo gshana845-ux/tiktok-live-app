@@ -270,21 +270,159 @@ class _HomePageState extends State<HomePage> {
   }
 }
 
-class LivePage extends StatelessWidget {
+class LivePage extends StatefulWidget {
   const LivePage({super.key});
   @override
+  State<LivePage> createState() => _LivePageState();
+}
+
+class _LivePageState extends State<LivePage> {
+  final title = TextEditingController();
+  final roomQuery = FirebaseFirestore.instance.collection('LiveRooms');
+
+  Future<void> startRoom() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    final roomTitle = title.text.trim().isEmpty ? 'Live Room' : title.text.trim();
+    final doc = await roomQuery.add({
+      'hostUid': user.uid,
+      'hostName': user.displayName ?? user.email ?? user.phoneNumber ?? 'Host',
+      'title': roomTitle,
+      'status': 'live',
+      'viewerCount': 0,
+      'guestUids': <String>[],
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+    if (!mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => LiveRoomPage(roomId: doc.id),
+    ));
+  }
+
+  @override
+  void dispose() {
+    title.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(16), children: [
-    const Text('GO LIVE', style: TextStyle(color: gold, fontSize: 25)),
-    const SizedBox(height: 15), const Text('Your stage is waiting'),
-    const SizedBox(height: 25), const Text('LIVE ROOMS', style: TextStyle(color: gold, fontSize: 20)),
-    for (final room in ['Creator Room', 'Music Lounge', 'Gaming Zone'])
-      Card(color: const Color(0xFF171717), child: ListTile(
-        leading: const Icon(Icons.play_circle, color: gold), title: Text(room), subtitle: const Text('Room preview'))),
-    const SizedBox(height: 20),
-    OutlinedButton(onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Live video streaming is the next integration step.'))),
-      child: const Text('START YOUR LIVE')),
+    const Text('GO LIVE', style: TextStyle(color: gold, fontSize: 25, fontWeight: FontWeight.bold)),
+    const SizedBox(height: 8),
+    const Text('Create a room and chat with your audience'),
+    const SizedBox(height: 14),
+    TextField(controller: title, maxLength: 50,
+      decoration: const InputDecoration(labelText: 'Live room title', border: OutlineInputBorder())),
+    const SizedBox(height: 8),
+    FilledButton.icon(onPressed: startRoom, icon: const Icon(Icons.wifi_tethering),
+      label: const Text('CREATE LIVE ROOM')),
+    const SizedBox(height: 24),
+    const Text('LIVE ROOMS', style: TextStyle(color: gold, fontSize: 20, fontWeight: FontWeight.bold)),
+    const SizedBox(height: 8),
+    StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: roomQuery.where('status', isEqualTo: 'live').orderBy('createdAt', descending: true).snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) return const Text('Could not load live rooms. Check Firestore rules.');
+        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+        final rooms = snapshot.data!.docs;
+        if (rooms.isEmpty) return const Padding(padding: EdgeInsets.all(20), child: Text('No one is live right now.'));
+        return Column(children: rooms.map((room) {
+          final data = room.data();
+          return Card(color: const Color(0xFF171717), child: ListTile(
+            leading: const Icon(Icons.radio_button_checked, color: Colors.red),
+            title: Text((data['title'] ?? 'Live Room').toString()),
+            subtitle: Text('Host: ${data['hostName'] ?? 'Creator'}  •  ${data['viewerCount'] ?? 0} viewers'),
+            trailing: const Icon(Icons.chevron_right, color: gold),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => LiveRoomPage(roomId: room.id),
+            )),
+          ));
+        }).toList());
+      },
+    ),
   ]);
+}
+
+class LiveRoomPage extends StatefulWidget {
+  final String roomId;
+  const LiveRoomPage({super.key, required this.roomId});
+  @override
+  State<LiveRoomPage> createState() => _LiveRoomPageState();
+}
+
+class _LiveRoomPageState extends State<LiveRoomPage> {
+  final message = TextEditingController();
+  final user = FirebaseAuth.instance.currentUser;
+  DocumentReference<Map<String, dynamic>> get room => FirebaseFirestore.instance.collection('LiveRooms').doc(widget.roomId);
+  CollectionReference<Map<String, dynamic>> get messages => room.collection('Messages');
+
+  Future<void> sendMessage() async {
+    final text = message.text.trim();
+    if (text.isEmpty || user == null) return;
+    message.clear();
+    await messages.add({
+      'uid': user!.uid,
+      'name': user!.displayName ?? user!.email ?? user!.phoneNumber ?? 'Viewer',
+      'text': text,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> endRoom() async {
+    await room.update({'status': 'ended', 'endedAt': FieldValue.serverTimestamp()});
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  void dispose() {
+    message.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('LIVE ROOM'), actions: [
+      if (user?.uid != null)
+        StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+          stream: room.snapshots(),
+          builder: (context, snap) {
+            final isHost = snap.data?.data()?['hostUid'] == user!.uid;
+            return isHost ? IconButton(onPressed: endRoom, icon: const Icon(Icons.stop_circle), tooltip: 'End live') : const SizedBox.shrink();
+          },
+        ),
+    ]),
+    body: Column(children: [
+      Expanded(flex: 3, child: Container(
+        width: double.infinity, margin: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: const Color(0xFF171717), borderRadius: BorderRadius.circular(16), border: Border.all(color: gold)),
+        child: const Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(Icons.videocam_off, color: gold, size: 58),
+          SizedBox(height: 12),
+          Text('Live room created', style: TextStyle(color: gold, fontSize: 20, fontWeight: FontWeight.bold)),
+          SizedBox(height: 6),
+          Padding(padding: EdgeInsets.symmetric(horizontal: 24),
+            child: Text('Room and chat are connected. Camera/video broadcasting will be enabled after the streaming service is configured.', textAlign: TextAlign.center)),
+        ]),
+      )),
+      const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Align(
+        alignment: Alignment.centerLeft, child: Text('LIVE CHAT', style: TextStyle(color: gold, fontWeight: FontWeight.bold)))),
+      Expanded(flex: 2, child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: messages.orderBy('createdAt', descending: true).limit(100).snapshots(),
+        builder: (context, snapshot) {
+          if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+          return ListView(reverse: true, children: snapshot.data!.docs.map((doc) {
+            final data = doc.data();
+            return ListTile(dense: true, title: Text((data['name'] ?? 'Viewer').toString(), style: const TextStyle(color: gold, fontSize: 12)),
+              subtitle: Text((data['text'] ?? '').toString()));
+          }).toList());
+        },
+      )),
+      SafeArea(top: false, child: Padding(padding: const EdgeInsets.all(12), child: Row(children: [
+        Expanded(child: TextField(controller: message, decoration: const InputDecoration(hintText: 'Write a comment...', border: OutlineInputBorder()))),
+        IconButton(onPressed: sendMessage, icon: const Icon(Icons.send, color: gold)),
+      ]))),
+    ]),
+  );
 }
 
 class DiscoverPage extends StatelessWidget {
