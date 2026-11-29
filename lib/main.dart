@@ -12,6 +12,7 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
 import 'package:video_trimmer/video_trimmer.dart';
+import 'package:pro_video_editor/pro_video_editor.dart';
 import 'firebase_options.dart';
 
 const gold = Color(0xFFD6AD55);
@@ -595,7 +596,19 @@ class _VideoTrimEditorPageState extends State<VideoTrimEditorPage> {
   double endValue = 0;
   bool playing = false;
   bool saving = false;
+  String selectedEffect = 'none';
   late final Future<void> loadFuture;
+
+  VideoEffect? get chosenEffect {
+    switch (selectedEffect) {
+      case 'vhs': return const VideoEffect.vhs(intensity: 0.65);
+      case 'oldFilm': return const VideoEffect.oldFilm(intensity: 0.7);
+      case 'glitch': return const VideoEffect.glitch(intensity: 0.55);
+      case 'filmGrain': return const VideoEffect.filmGrain(intensity: 0.6);
+      case 'vignette': return const VideoEffect.vignette(intensity: 0.7);
+      default: return null;
+    }
+  }
 
   @override
   void initState() {
@@ -612,25 +625,63 @@ class _VideoTrimEditorPageState extends State<VideoTrimEditorPage> {
   Future<void> saveTrim() async {
     if (saving) return;
     setState(() => saving = true);
-    await trimmer.saveTrimmedVideo(
-      startValue: startValue,
-      endValue: endValue,
-      onSave: (path) {
-        if (!mounted) return;
-        if (path == null) {
-          setState(() => saving = false);
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not export trimmed video.')));
-        } else {
-          Navigator.of(context).pop(path);
-        }
-      },
-    );
+    try {
+      final effect = chosenEffect;
+      if (effect == null) {
+        await trimmer.saveTrimmedVideo(
+          startValue: startValue,
+          endValue: endValue,
+          onSave: (path) {
+            if (!mounted) return;
+            if (path == null) {
+              setState(() => saving = false);
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not export trimmed video.')));
+            } else {
+              Navigator.of(context).pop(path);
+            }
+          },
+        );
+      } else {
+        final outputPath = '${Directory.systemTemp.path}/tiktok_live_${DateTime.now().microsecondsSinceEpoch}.mp4';
+        final data = VideoRenderData(
+          videoSegments: [
+            VideoSegment(
+              video: EditorVideo.file(File(widget.videoPath)),
+              startTime: Duration(milliseconds: startValue.round()),
+              endTime: Duration(milliseconds: endValue.round()),
+            ),
+          ],
+          effects: [effect],
+          outputFormat: VideoOutputFormat.mp4,
+        );
+        await ProVideoEditor.instance.renderVideoToFile(outputPath, data);
+        if (mounted) Navigator.of(context).pop(outputPath);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => saving = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not export edited video: $e')),
+        );
+      }
+    }
   }
+
+  Widget _effectChip(String label, String value) => ChoiceChip(
+    label: Text(label),
+    selected: selectedEffect == value,
+    selectedColor: gold,
+    labelStyle: TextStyle(
+      color: selectedEffect == value ? black : Colors.white,
+      fontWeight: FontWeight.w600,
+    ),
+    onSelected: saving ? null : (_) => setState(() => selectedEffect = value),
+  );
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('TRIM VIDEO'),
+      title: const Text('TRIM & EFFECTS'),
       actions: [TextButton(onPressed: saving ? null : saveTrim, child: const Text('SAVE', style: TextStyle(color: gold, fontWeight: FontWeight.bold)))],
     ),
     body: FutureBuilder<void>(
@@ -641,6 +692,21 @@ class _VideoTrimEditorPageState extends State<VideoTrimEditorPage> {
         return Column(children: [
           if (saving) const LinearProgressIndicator(),
           Expanded(child: Center(child: VideoViewer(trimmer: trimmer))),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('VIDEO EFFECTS', style: TextStyle(color: gold, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                _effectChip('None', 'none'),
+                _effectChip('VHS', 'vhs'),
+                _effectChip('Old Film', 'oldFilm'),
+                _effectChip('Glitch', 'glitch'),
+                _effectChip('Film Grain', 'filmGrain'),
+                _effectChip('Vignette', 'vignette'),
+              ]),
+            ]),
+          ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             child: TrimViewer(
