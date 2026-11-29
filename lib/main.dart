@@ -704,20 +704,101 @@ class DiscoverPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => const Center(child: Text('DISCOVER', style: TextStyle(color: gold, fontSize: 28)));
 }
-class ProfilePage extends StatelessWidget {
+class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
   @override
-  Widget build(BuildContext context) => Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-    const Icon(Icons.account_circle, color: gold, size: 64),
-    const SizedBox(height: 12),
-    Text(FirebaseAuth.instance.currentUser?.displayName ?? FirebaseAuth.instance.currentUser?.email ?? FirebaseAuth.instance.currentUser?.phoneNumber ?? 'Your profile'),
-    const SizedBox(height: 18),
-    FilledButton.icon(
-      onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsPage())),
-      icon: const Icon(Icons.settings),
-      label: const Text('SETTINGS & PRIVACY'),
-    ),
-  ]));
+  State<ProfilePage> createState() => _ProfilePageState();
+}
+
+class _ProfilePageState extends State<ProfilePage> {
+  DateTime? dateOfBirth;
+  bool loadingDob = true;
+  bool savingDob = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDateOfBirth();
+  }
+
+  Future<void> _loadDateOfBirth() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      if (mounted) setState(() => loadingDob = false);
+      return;
+    }
+    try {
+      final doc = await FirebaseFirestore.instance.collection('Users').doc(user.uid).get();
+      final value = doc.data()?['dateOfBirth'];
+      if (value is String && value.isNotEmpty) {
+        dateOfBirth = DateTime.tryParse(value);
+      } else if (value is Timestamp) {
+        dateOfBirth = value.toDate();
+      }
+    } catch (_) {
+      // Keep the profile usable if the profile document cannot be read.
+    }
+    if (mounted) setState(() => loadingDob = false);
+  }
+
+  Future<void> _chooseDateOfBirth() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: dateOfBirth ?? DateTime(now.year - 18, now.month, now.day),
+      firstDate: DateTime(1900),
+      lastDate: now,
+      helpText: 'SELECT YOUR DATE OF BIRTH',
+    );
+    if (picked == null) return;
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    setState(() => savingDob = true);
+    try {
+      final value = '${picked.year.toString().padLeft(4, '0')}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
+      await FirebaseFirestore.instance.collection('Users').doc(user.uid).set({
+        'dateOfBirth': value,
+        'dateOfBirthUpdatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      if (mounted) {
+        setState(() => dateOfBirth = picked);
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Date of birth saved')));
+      }
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not save date of birth: $e')));
+    } finally {
+      if (mounted) setState(() => savingDob = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+    final dobText = dateOfBirth == null
+        ? 'Add your date of birth'
+        : '${dateOfBirth!.day.toString().padLeft(2, '0')}-${dateOfBirth!.month.toString().padLeft(2, '0')}-${dateOfBirth!.year}';
+    return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      const Icon(Icons.account_circle, color: gold, size: 64),
+      const SizedBox(height: 12),
+      Text(user?.displayName ?? user?.email ?? user?.phoneNumber ?? 'Your profile'),
+      const SizedBox(height: 16),
+      OutlinedButton.icon(
+        onPressed: loadingDob || savingDob ? null : _chooseDateOfBirth,
+        icon: const Icon(Icons.cake_outlined),
+        label: Text(loadingDob ? 'LOADING DATE OF BIRTH...' : savingDob ? 'SAVING...' : 'DATE OF BIRTH  •  $dobText'),
+      ),
+      const Padding(
+        padding: EdgeInsets.only(top: 6),
+        child: Text('Your date of birth is saved privately to your account.', style: TextStyle(color: Colors.white54, fontSize: 11)),
+      ),
+      const SizedBox(height: 18),
+      FilledButton.icon(
+        onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsPage())),
+        icon: const Icon(Icons.settings),
+        label: const Text('SETTINGS & PRIVACY'),
+      ),
+    ]));
+  }
 }
 
 class SettingsPage extends StatefulWidget {
