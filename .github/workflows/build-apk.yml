@@ -18,6 +18,51 @@ jobs:
       - name: Generate Android files
         run: flutter create --platforms=android --org com.shani --project-name stream .
 
+      - name: Apply black and gold launcher icon
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          res = Path("android/app/src/main/res")
+          (res / "drawable").mkdir(parents=True, exist_ok=True)
+          (res / "mipmap-anydpi-v26").mkdir(parents=True, exist_ok=True)
+
+          foreground = """<vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp"
+              android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#000000" android:pathData="M0,0h108v108h-108z"/>
+              <path android:strokeColor="#D4AF37" android:strokeWidth="3.5"
+                  android:fillColor="#00000000" android:pathData="M54,12a42,42 0,1 0,0.1 0z"/>
+              <path android:fillColor="#D4AF37"
+                  android:pathData="M43,33 L77,54 L43,75 Z"/>
+              <path android:strokeColor="#D4AF37" android:strokeWidth="3"
+                  android:strokeLineCap="round" android:fillColor="#00000000"
+                  android:pathData="M30,39 Q18,54 30,69 M36,45 Q29,54 36,63"/>
+              <path android:fillColor="#D4AF37"
+                  android:pathData="M48,83h12v3h-12z"/>
+          </vector>"""
+          (res / "drawable" / "ic_launcher_foreground.xml").write_text(foreground)
+
+          background = """<vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp"
+              android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#080808" android:pathData="M0,0h108v108h-108z"/>
+          </vector>"""
+          (res / "drawable" / "ic_launcher_background.xml").write_text(background)
+
+          adaptive = """<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@drawable/ic_launcher_background"/>
+              <foreground android:drawable="@drawable/ic_launcher_foreground"/>
+          </adaptive-icon>"""
+          (res / "mipmap-anydpi-v26" / "ic_launcher.xml").write_text(adaptive)
+
+          # Vector fallback for Android versions below adaptive-icon support.
+          (res / "mipmap" ).mkdir(parents=True, exist_ok=True)
+          legacy = foreground.replace('android:width="108dp" android:height="108dp"',
+                                      'android:width="48dp" android:height="48dp"')
+          (res / "mipmap" / "ic_launcher.xml").write_text(legacy)
+          PY
+
       - name: Configure Google Services Gradle plugin
         run: |
           python3 - <<'PY'
