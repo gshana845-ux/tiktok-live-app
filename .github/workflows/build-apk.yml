@@ -16,7 +16,7 @@ jobs:
           channel: stable
 
       - name: Generate Android files
-        run: flutter create --platforms=android --project-name=tiktok_live .
+        run: flutter create --platforms=android --org com.shani --project-name stream .
 
       - name: Install packages
         run: flutter pub get
