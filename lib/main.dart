@@ -605,6 +605,7 @@ class _VideoTrimEditorPageState extends State<VideoTrimEditorPage> {
   String? musicName;
   double musicVolume = 0.8;
   double originalVolume = 0.8;
+  double playbackSpeed = 1.0;
   late final Future<void> loadFuture;
 
   VideoEffect? get chosenEffect {
@@ -718,6 +719,7 @@ class _VideoTrimEditorPageState extends State<VideoTrimEditorPage> {
               startTime: Duration(milliseconds: startValue.round()),
               endTime: Duration(milliseconds: endValue.round()),
               volume: originalVolume,
+              playbackSpeed: playbackSpeed,
             ),
           ],
           effects: effect == null ? const [] : [effect],
@@ -861,6 +863,22 @@ class _VideoTrimEditorPageState extends State<VideoTrimEditorPage> {
                 onChanged: saving ? null : (v) => setState(() => originalVolume = v),
               ),
               const Text('Music is mixed into the exported video when you tap SAVE.', style: TextStyle(color: Colors.white54, fontSize: 11)),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('VIDEO SPEED  ${playbackSpeed}x', style: const TextStyle(color: gold, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 6),
+              Wrap(spacing: 8, children: [
+                for (final speed in [0.5, 0.75, 1.0, 1.5, 2.0])
+                  ChoiceChip(
+                    label: Text('${speed}x'),
+                    selected: playbackSpeed == speed,
+                    selectedColor: gold,
+                    onSelected: saving ? null : (_) => setState(() => playbackSpeed = speed),
+                  ),
+              ]),
             ]),
           ),
           Padding(
