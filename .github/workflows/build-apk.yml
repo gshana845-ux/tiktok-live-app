@@ -22,7 +22,6 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
 
           settings = next((p for p in [Path("android/settings.gradle.kts"), Path("android/settings.gradle")] if p.exists()), None)
           app = next((p for p in [Path("android/app/build.gradle.kts"), Path("android/app/build.gradle")] if p.exists()), None)
@@ -31,23 +30,19 @@ jobs:
 
           s = settings.read_text()
           if "com.google.gms.google-services" not in s:
-              match = re.search(r"plugins\\s*\\{", s)
-              if not match:
-                  raise SystemExit("Could not find plugins block in settings Gradle file")
-              end = s.find("}", match.end())
-              if end < 0:
-                  raise SystemExit("Could not close settings plugins block")
+              start = s.find("plugins {")
+              end = s.find("}", start)
+              if start < 0 or end < 0:
+                  raise SystemExit("Could not find settings plugins block")
               s = s[:end] + '    id("com.google.gms.google-services") version "4.4.4" apply false\\n' + s[end:]
               settings.write_text(s)
 
           a = app.read_text()
           if "com.google.gms.google-services" not in a:
-              match = re.search(r"plugins\\s*\\{", a)
-              if not match:
-                  raise SystemExit("Could not find plugins block in app Gradle file")
-              end = a.find("}", match.end())
-              if end < 0:
-                  raise SystemExit("Could not close app plugins block")
+              start = a.find("plugins {")
+              end = a.find("}", start)
+              if start < 0 or end < 0:
+                  raise SystemExit("Could not find app plugins block")
               a = a[:end] + '    id("com.google.gms.google-services")\\n' + a[end:]
               app.write_text(a)
           PY
