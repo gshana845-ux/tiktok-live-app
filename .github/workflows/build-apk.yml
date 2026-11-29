@@ -46,7 +46,7 @@ jobs:
               if start < 0 or end < 0:
                   raise SystemExit("Could not find app plugins block")
               a = a[:end] + '    id("com.google.gms.google-services")' + chr(10) + a[end:]
-              app.write_text(a)
+          app.write_text(a)
           PY
 
       - name: Install packages
