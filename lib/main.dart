@@ -448,7 +448,7 @@ class _AuthPageState extends State<AuthPage> {
       title: Text(title, style: const TextStyle(color: Colors.white)),
       content: SingleChildScrollView(child: Text(body, style: const TextStyle(color: Colors.white70, height: 1.5))),
       actions: [TextButton(onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Close', style: TextStyle(color: Color(0xFFFE2C55)))],
+        child: const Text('Close', style: TextStyle(color: Color(0xFFFE2C55))))],
     ));
   }
 
