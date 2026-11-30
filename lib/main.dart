@@ -9,6 +9,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:io';
 import 'dart:ui' as ui;
+import 'dart:typed_data';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
@@ -772,7 +773,7 @@ class _VideoTrimEditorPageState extends State<VideoTrimEditorPage> {
               : [pve.ColorFilter(matrix: selectedColorMatrix!)],
           imageLayers: layers,
           audioTracks: hasMusic
-              ? [VideoAudioTrack(path: musicPath!, volume: musicVolume, loop: true)]
+              ? [pve.VideoAudioTrack(path: musicPath!, volume: musicVolume, loop: true)]
               : const [],
           outputFormat: VideoOutputFormat.mp4,
         );
@@ -821,7 +822,7 @@ class _VideoTrimEditorPageState extends State<VideoTrimEditorPage> {
                   child: selectedColorMatrix == null
                       ? VideoViewer(trimmer: trimmer)
                       : ColorFiltered(
-                          colorFilter: ColorFilter.matrix(selectedColorMatrix!),
+                          colorFilter: ui.ColorFilter.matrix(selectedColorMatrix!),
                           child: VideoViewer(trimmer: trimmer),
                         ),
                 ),
