@@ -69,6 +69,7 @@ class _AuthPageState extends State<AuthPage> {
   String? verificationId;
   String message = '';
   String? completePhoneNumber;
+  String selectedCountryName = 'Pakistan';
 
   Future<void> googleAuth() async {
     setState(() { busy = true; message = ''; });
@@ -360,7 +361,9 @@ class _AuthPageState extends State<AuthPage> {
                 decoration: const InputDecoration(hintText: 'Phone number', hintStyle: TextStyle(color: Colors.white60),
                   enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white24)),
                   focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white)),
-                ), onChanged: (value) => completePhoneNumber = value.completeNumber),
+                ), onChanged: (value) => completePhoneNumber = value.completeNumber,
+                onCountryChanged: (country) => setState(() => selectedCountryName = country.name),
+              ),
               if (verificationId != null) ...[
                 const SizedBox(height: 16),
                 TextField(controller: otp, keyboardType: TextInputType.number, style: const TextStyle(color: Colors.white),
@@ -410,10 +413,26 @@ class _AuthPageState extends State<AuthPage> {
               }, child: const Text('Already have an account?  Log in',
                 style: TextStyle(color: Colors.white70))),
             const SizedBox(height: 30),
-            Text(createAccount
-              ? 'By continuing with an account located in Pakistan, you agree to our Terms of Service and Privacy Policy. You may receive updates via email, SMS or other messaging services and can opt out at any time. Learn more.'
-              : 'By continuing, you agree to our Terms of Service and Privacy Policy.',
-              textAlign: TextAlign.center, style: const TextStyle(color: Colors.white38, fontSize: 12, height: 1.5)),
+            if (createAccount) ...[
+              Text('By continuing with an account located in $selectedCountryName, you agree to our',
+                textAlign: TextAlign.center, style: const TextStyle(color: Colors.white38, fontSize: 12, height: 1.5)),
+              Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                TextButton(onPressed: () => _showLegalInfo('Terms of Service',
+                  'By creating an account, you agree to use TikTok Live respectfully and lawfully. You are responsible for your account and the content you share. Do not post harmful, abusive, illegal, or infringing content. We may restrict accounts that violate these terms.'),
+                  child: const Text('Terms of Service', style: TextStyle(color: Color(0xFFFE2C55), fontSize: 12))),
+                const Text('and', style: TextStyle(color: Colors.white38, fontSize: 12)),
+                TextButton(onPressed: () => _showLegalInfo('Privacy Policy',
+                  'We use the information you provide, such as your email, phone number, profile details, and uploaded content, to operate the app. We do not display your private sign-in credentials publicly. You can contact the app team to request help with your account or data.'),
+                  child: const Text('Privacy Policy', style: TextStyle(color: Color(0xFFFE2C55), fontSize: 12))),
+              ]),
+              const Text('You may receive updates via email, SMS or other messaging services and can opt out at any time.',
+                textAlign: TextAlign.center, style: TextStyle(color: Colors.white38, fontSize: 12, height: 1.5)),
+              TextButton(onPressed: () => _showLegalInfo('Learn more',
+                'Choose your country or region using the country selector beside the phone number. The selected country is used to show the correct calling code and region in this sign-up notice.'),
+                child: const Text('Learn more', style: TextStyle(color: Color(0xFFFE2C55), fontSize: 12))),
+            ] else
+              const Text('By continuing, you agree to our Terms of Service and Privacy Policy.',
+                textAlign: TextAlign.center, style: TextStyle(color: Colors.white38, fontSize: 12, height: 1.5)),
             const SizedBox(height: 20),
             const Text('TikTok Live • Watch • Connect • Go Live', textAlign: TextAlign.center,
               style: TextStyle(color: Colors.white38, fontSize: 12)),
@@ -422,6 +441,16 @@ class _AuthPageState extends State<AuthPage> {
       ),
     )),
   );
+
+  void _showLegalInfo(String title, String body) {
+    showDialog<void>(context: context, builder: (context) => AlertDialog(
+      backgroundColor: const Color(0xFF171717),
+      title: Text(title, style: const TextStyle(color: Colors.white)),
+      content: SingleChildScrollView(child: Text(body, style: const TextStyle(color: Colors.white70, height: 1.5))),
+      actions: [TextButton(onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Close', style: TextStyle(color: Color(0xFFFE2C55)))],
+    ));
+  }
 
   Widget _socialLoginButton({required Widget icon, required String label, required VoidCallback? onPressed}) =>
     SizedBox(height: 54, child: OutlinedButton(
