@@ -225,77 +225,106 @@ class _AuthPageState extends State<AuthPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(child: Center(child: SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 440),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Icon(Icons.wifi_tethering, color: gold, size: 64),
-          const SizedBox(height: 12),
-          const Text('TIKTOK LIVE', textAlign: TextAlign.center,
-            style: TextStyle(color: gold, fontSize: 28, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          const Text('Sign in to join the community', textAlign: TextAlign.center),
-          const SizedBox(height: 28),
-          SegmentedButton<bool>(
-            segments: const [ButtonSegment(value: false, label: Text('Email')), ButtonSegment(value: true, label: Text('Phone'))],
-            selected: {phoneMode},
-            onSelectionChanged: (v) => setState(() { phoneMode = v.first; message = ''; }),
-          ),
-          const SizedBox(height: 20),
-          if (!phoneMode) ...[
-            TextField(controller: email, keyboardType: TextInputType.emailAddress,
-              decoration: const InputDecoration(labelText: 'Email address', border: OutlineInputBorder())),
-            const SizedBox(height: 12),
-            TextField(controller: password, obscureText: true,
-              decoration: const InputDecoration(labelText: 'Password (6+ characters)', border: OutlineInputBorder())),
-            const SizedBox(height: 16),
-            FilledButton(onPressed: busy ? null : emailAuth,
-              child: Text(busy ? 'Please wait...' : createAccount ? 'CREATE ACCOUNT' : 'SIGN IN')),
-            TextButton(onPressed: () => setState(() => createAccount = !createAccount),
-              child: Text(createAccount ? 'Already registered? Sign in' : 'New here? Create account')),
-          ] else ...[
-            IntlPhoneField(
-              controller: phone,
-              initialCountryCode: 'PK',
-              disableLengthCheck: false,
-              showDropdownIcon: true,
-              showCountryFlag: true,
-              dropdownIconPosition: IconPosition.trailing,
-              decoration: const InputDecoration(
-                labelText: 'Phone number',
-                border: OutlineInputBorder(),
-              ),
-              onChanged: (value) => completePhoneNumber = value.completeNumber,
-            ),
-            const SizedBox(height: 12),
-            if (verificationId != null)
-              TextField(controller: otp, keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: '6-digit OTP', border: OutlineInputBorder())),
-            FilledButton(onPressed: busy ? null : verificationId == null ? sendCode : verifyCode,
-              child: Text(busy ? 'Please wait...' : verificationId == null ? 'SEND OTP' : 'VERIFY OTP')),
-          ],
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: busy ? null : googleAuth,
-            icon: const Icon(Icons.g_mobiledata, size: 28),
-            label: const Text('CONTINUE WITH GOOGLE'),
-          ),
-          OutlinedButton.icon(
-            onPressed: busy ? null : appleAuth,
-            icon: const Icon(Icons.apple),
-            label: const Text('CONTINUE WITH APPLE'),
-          ),
-          if (message.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Text(message, textAlign: TextAlign.center, style: const TextStyle(color: gold)),
-          ],
-          const SizedBox(height: 18),
-          const Text('Please follow community rules.', textAlign: TextAlign.center,
-            style: TextStyle(color: Colors.white54, fontSize: 12)),
-        ]),
+    backgroundColor: Colors.black,
+    body: SafeArea(child: LayoutBuilder(builder: (context, constraints) =>
+      SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(28, 18, 28, 28),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight - 46),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Align(alignment: Alignment.centerRight, child: IconButton(
+              tooltip: 'Close',
+              onPressed: () { if (Navigator.of(context).canPop()) Navigator.of(context).pop(); },
+              icon: const Icon(Icons.close, color: Colors.white54, size: 28))),
+            const SizedBox(height: 78),
+            const Text('Log in to TikTok Live', textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 54),
+            TextButton(
+              onPressed: () => setState(() { phoneMode = !phoneMode; message = ''; verificationId = null; }),
+              child: const Text('Use phone / email / username',
+                style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600))),
+            const SizedBox(height: 24),
+            if (!phoneMode) ...[
+              TextField(controller: email, keyboardType: TextInputType.emailAddress,
+                style: const TextStyle(color: Colors.white),
+                decoration: const InputDecoration(hintText: 'Email address',
+                  hintStyle: TextStyle(color: Colors.white60), prefixIcon: Icon(Icons.mail_outline, color: Colors.white70),
+                  enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white24)),
+                  focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white)))),
+              const SizedBox(height: 18),
+              TextField(controller: password, obscureText: true, style: const TextStyle(color: Colors.white),
+                decoration: const InputDecoration(hintText: 'Password', hintStyle: TextStyle(color: Colors.white60),
+                  prefixIcon: Icon(Icons.lock_outline, color: Colors.white70),
+                  enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white24)),
+                  focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white)))),
+              const SizedBox(height: 18),
+              SizedBox(height: 48, child: FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFE2C55), foregroundColor: Colors.white),
+                onPressed: busy ? null : emailAuth,
+                child: Text(busy ? 'Please wait...' : createAccount ? 'Sign up' : 'Log in'))),
+              TextButton(onPressed: () => setState(() { createAccount = !createAccount; message = ''; }),
+                child: Text(createAccount ? 'Already have an account? Log in' : 'Don’t have an account? Sign up',
+                  style: const TextStyle(color: Color(0xFFFE2C55), fontSize: 15))),
+            ] else ...[
+              IntlPhoneField(controller: phone, initialCountryCode: 'PK', disableLengthCheck: false,
+                showDropdownIcon: true, showCountryFlag: true, dropdownIconPosition: IconPosition.trailing,
+                dropdownTextStyle: const TextStyle(color: Colors.white, fontSize: 16),
+                style: const TextStyle(color: Colors.white, fontSize: 16),
+                decoration: const InputDecoration(hintText: 'Phone number', hintStyle: TextStyle(color: Colors.white60),
+                  enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white24)),
+                  focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white)),
+                ), onChanged: (value) => completePhoneNumber = value.completeNumber),
+              if (verificationId != null) ...[
+                const SizedBox(height: 16),
+                TextField(controller: otp, keyboardType: TextInputType.number, style: const TextStyle(color: Colors.white),
+                  decoration: const InputDecoration(hintText: 'Enter 6-digit verification code',
+                    hintStyle: TextStyle(color: Colors.white60),
+                    enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white24)),
+                    focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white)))),
+              ],
+              const SizedBox(height: 20),
+              SizedBox(height: 48, child: FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFE2C55), foregroundColor: Colors.white),
+                onPressed: busy ? null : verificationId == null ? sendCode : verifyCode,
+                child: Text(busy ? 'Please wait...' : verificationId == null ? 'Send code' : 'Verify code'))),
+              TextButton(onPressed: () => setState(() { phoneMode = false; message = ''; verificationId = null; }),
+                child: const Text('Use email instead', style: TextStyle(color: Colors.white70))),
+            ],
+            if (message.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(message, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFFE2C55), fontSize: 13))),
+            const SizedBox(height: 20),
+            Row(children: const [
+              Expanded(child: Divider(color: Colors.white24)),
+              Padding(padding: EdgeInsets.symmetric(horizontal: 14), child: Text('or', style: TextStyle(color: Colors.white54, fontSize: 16))),
+              Expanded(child: Divider(color: Colors.white24)),
+            ]),
+            const SizedBox(height: 18),
+            _socialLoginButton(icon: const Icon(Icons.g_mobiledata, size: 30, color: Colors.white),
+              label: 'Continue with Google', onPressed: busy ? null : googleAuth),
+            const SizedBox(height: 10),
+            _socialLoginButton(icon: const Icon(Icons.apple, size: 25, color: Colors.white),
+              label: 'Continue with Apple', onPressed: busy ? null : appleAuth),
+            const SizedBox(height: 52),
+            const Text('By continuing, you agree to our Terms of Service and Privacy Policy.',
+              textAlign: TextAlign.center, style: TextStyle(color: Colors.white38, fontSize: 12, height: 1.5)),
+            const SizedBox(height: 20),
+            const Text('TikTok Live • Watch • Connect • Go Live', textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white38, fontSize: 12)),
+          ]),
+        ),
       ),
-    ))),
+    )),
   );
+
+  Widget _socialLoginButton({required Widget icon, required String label, required VoidCallback? onPressed}) =>
+    SizedBox(height: 54, child: OutlinedButton(
+      onPressed: onPressed,
+      style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white12),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
+      child: Row(children: [const SizedBox(width: 12), icon, const SizedBox(width: 28),
+        Expanded(child: Text(label, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)))]),
+    ));
 }
 
 class HomePage extends StatefulWidget {
