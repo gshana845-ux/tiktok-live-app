@@ -148,7 +148,7 @@ class _AuthPageState extends State<AuthPage> {
 
   String? _normalizedPakistanPhone(String input) {
     // Accept 03XXXXXXXXX, 3XXXXXXXXX, 92XXXXXXXXXX, or +92XXXXXXXXXX.
-    var digits = input.replaceAll(RegExp(r'\\D'), '');
+    var digits = input.replaceAll(RegExp(r'\D'), '');
     if (digits.startsWith('0092')) digits = digits.substring(2);
     if (digits.startsWith('0')) digits = digits.substring(1);
     if (digits.startsWith('92')) digits = digits.substring(2);
