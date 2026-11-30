@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:intl_phone_field/intl_phone_field.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:crypto/crypto.dart';
@@ -59,6 +60,7 @@ class _AuthPageState extends State<AuthPage> {
   bool phoneMode = false, createAccount = false, busy = false;
   String? verificationId;
   String message = '';
+  String? completePhoneNumber;
 
   Future<void> googleAuth() async {
     setState(() { busy = true; message = ''; });
@@ -147,20 +149,11 @@ class _AuthPageState extends State<AuthPage> {
     }
   }
 
-  String? _normalizedPakistanPhone(String input) {
-    // Accept 03XXXXXXXXX, 3XXXXXXXXX, 92XXXXXXXXXX, or +92XXXXXXXXXX.
-    var digits = input.replaceAll(RegExp(r'\D'), '');
-    if (digits.startsWith('0092')) digits = digits.substring(2);
-    if (digits.startsWith('0')) digits = digits.substring(1);
-    if (digits.startsWith('92')) digits = digits.substring(2);
-    if (digits.length != 10 || !digits.startsWith('3')) return null;
-    return '+92$digits';
-  }
 
   Future<void> sendCode() async {
-    final normalizedPhone = _normalizedPakistanPhone(phone.text);
-    if (normalizedPhone == null) {
-      setState(() => message = 'Enter a valid Pakistani mobile number, e.g. 03XXXXXXXXX or +923XXXXXXXXX.');
+    final normalizedPhone = completePhoneNumber;
+    if (normalizedPhone == null || normalizedPhone.trim().isEmpty) {
+      setState(() => message = 'Select your country and enter a valid phone number.');
       return;
     }
     setState(() { busy = true; message = ''; });
@@ -241,8 +234,19 @@ class _AuthPageState extends State<AuthPage> {
             TextButton(onPressed: () => setState(() => createAccount = !createAccount),
               child: Text(createAccount ? 'Already registered? Sign in' : 'New here? Create account')),
           ] else ...[
-            TextField(controller: phone, keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(labelText: 'Phone number with country code (+92...)', border: OutlineInputBorder())),
+            IntlPhoneField(
+              controller: phone,
+              initialCountryCode: 'PK',
+              disableLengthCheck: false,
+              showDropdownIcon: true,
+              showCountryFlag: true,
+              dropdownIconPosition: IconPosition.trailing,
+              decoration: const InputDecoration(
+                labelText: 'Phone number',
+                border: OutlineInputBorder(),
+              ),
+              onChanged: (value) => completePhoneNumber = value.completeNumber,
+            ),
             const SizedBox(height: 12),
             if (verificationId != null)
               TextField(controller: otp, keyboardType: TextInputType.number,
