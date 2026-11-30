@@ -75,11 +75,15 @@ class _AuthPageState extends State<AuthPage> {
       final result = await FirebaseAuth.instance.signInWithCredential(credential);
       final user = result.user;
       if (user != null) {
-        await FirebaseFirestore.instance.collection('Users').doc(user.uid).set({
-          'uid': user.uid, 'email': user.email, 'displayName': user.displayName,
-          'photoURL': user.photoURL, 'provider': 'google',
-          'createdAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
+        try {
+          await FirebaseFirestore.instance.collection('Users').doc(user.uid).set({
+            'uid': user.uid, 'email': user.email, 'displayName': user.displayName,
+            'photoURL': user.photoURL, 'provider': 'google',
+            'createdAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+        } catch (profileError) {
+          debugPrint('Google login succeeded; profile sync deferred: $profileError');
+        }
       }
       if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
     } on FirebaseAuthException catch (e) {
@@ -106,10 +110,14 @@ class _AuthPageState extends State<AuthPage> {
       final result = await FirebaseAuth.instance.signInWithCredential(credential);
       final user = result.user;
       if (user != null) {
-        await FirebaseFirestore.instance.collection('Users').doc(user.uid).set({
-          'uid': user.uid, 'email': user.email, 'provider': 'apple',
-          'createdAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
+        try {
+          await FirebaseFirestore.instance.collection('Users').doc(user.uid).set({
+            'uid': user.uid, 'email': user.email, 'provider': 'apple',
+            'createdAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+        } catch (profileError) {
+          debugPrint('Apple login succeeded; profile sync deferred: $profileError');
+        }
       }
       if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
     } on FirebaseAuthException catch (e) {
@@ -161,8 +169,14 @@ class _AuthPageState extends State<AuthPage> {
       await FirebaseAuth.instance.verifyPhoneNumber(
         phoneNumber: normalizedPhone,
         verificationCompleted: (credential) async {
-          await FirebaseAuth.instance.signInWithCredential(credential);
-          if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
+          try {
+            await FirebaseAuth.instance.signInWithCredential(credential);
+            if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
+          } on FirebaseAuthException catch (e) {
+            if (mounted) setState(() { message = e.message ?? e.code; busy = false; });
+          } catch (e) {
+            if (mounted) setState(() { message = 'Phone sign-in failed: $e'; busy = false; });
+          }
         },
         verificationFailed: (e) {
           if (mounted) setState(() { message = e.message ?? e.code; busy = false; });
@@ -185,13 +199,19 @@ class _AuthPageState extends State<AuthPage> {
       final result = await FirebaseAuth.instance.signInWithCredential(credential);
       final user = result.user;
       if (user != null) {
-        await FirebaseFirestore.instance.collection('Users').doc(user.uid).set({
-          'uid': user.uid, 'phone': user.phoneNumber, 'createdAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
+        try {
+          await FirebaseFirestore.instance.collection('Users').doc(user.uid).set({
+            'uid': user.uid, 'phone': user.phoneNumber, 'createdAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+        } catch (profileError) {
+          debugPrint('Phone login succeeded; profile sync deferred: $profileError');
+        }
       }
       if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
     } on FirebaseAuthException catch (e) {
-      setState(() => message = e.message ?? e.code);
+      if (mounted) setState(() => message = e.message ?? e.code);
+    } catch (e) {
+      if (mounted) setState(() => message = 'Phone sign-in failed: $e');
     } finally {
       if (mounted) setState(() => busy = false);
     }
