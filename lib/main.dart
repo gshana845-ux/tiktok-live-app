@@ -47,6 +47,47 @@ class TikTokLiveApp extends StatelessWidget {
   );
 }
 
+class AuthChoicePage extends StatelessWidget {
+  const AuthChoicePage({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: black,
+    body: SafeArea(
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Icon(Icons.play_circle_fill, color: gold, size: 76),
+              const SizedBox(height: 22),
+              const Text('TikTok Live', textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 12),
+              const Text('Log in or create an account to continue',
+                textAlign: TextAlign.center, style: TextStyle(color: Colors.white60, fontSize: 15)),
+              const SizedBox(height: 42),
+              SizedBox(height: 52, child: FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFE2C55), foregroundColor: Colors.white),
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => const AuthPage(initialCreateAccount: false))),
+                child: const Text('Sign In', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)))),
+              const SizedBox(height: 14),
+              SizedBox(height: 52, child: OutlinedButton(
+                style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: gold)),
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => const AuthPage(initialCreateAccount: true))),
+                child: const Text('Sign Up', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)))),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 class AuthPage extends StatefulWidget {
   const AuthPage({super.key, this.initialCreateAccount = false});
   final bool initialCreateAccount;
@@ -481,12 +522,12 @@ class _HomePageState extends State<HomePage> {
         selectedIndex: selected,
         onDestinationSelected: (i) async {
           if ((i == 4 || i == 3) && FirebaseAuth.instance.currentUser == null) {
-            await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AuthPage()));
+            await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AuthChoicePage()));
             if (FirebaseAuth.instance.currentUser == null) return;
           }
           if (i == 2) {
             if (FirebaseAuth.instance.currentUser == null) {
-              await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AuthPage()));
+              await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AuthChoicePage()));
               if (FirebaseAuth.instance.currentUser == null) return;
             }
             if (!mounted) return;
@@ -531,7 +572,7 @@ class _LivePageState extends State<LivePage> {
   Future<void> startRoom() async {
     var user = FirebaseAuth.instance.currentUser;
     if (user == null) {
-      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AuthPage()));
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AuthChoicePage()));
       user = FirebaseAuth.instance.currentUser;
       if (user == null || !mounted) return;
     }
@@ -612,7 +653,7 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
     final text = message.text.trim();
     if (text.isEmpty) return;
     if (user == null) {
-      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AuthPage()));
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AuthChoicePage()));
       if (FirebaseAuth.instance.currentUser == null || !mounted) return;
     }
     message.clear();
@@ -1291,7 +1332,7 @@ class _VideoFeedCardState extends State<VideoFeedCard> {
 
   Future<bool> _requireLogin() async {
     if (currentUser != null) return true;
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AuthPage()));
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AuthChoicePage()));
     if (!mounted) return false;
     await _loadSocialState();
     return currentUser != null;
@@ -1674,8 +1715,8 @@ class _ProfilePageState extends State<ProfilePage> {
           const SizedBox(height: 12),
           const Text('Log in to view your profile'),
           const SizedBox(height: 12),
-          FilledButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AuthPage())),
-            child: const Text('CREATE ACCOUNT / LOG IN')),
+          FilledButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AuthChoicePage())),
+            child: const Text('SIGN IN / SIGN UP')),
         ],
       )));
     }
