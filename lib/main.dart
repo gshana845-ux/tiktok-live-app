@@ -162,6 +162,15 @@ class _AuthPageState extends State<AuthPage> {
   }
 
   Future<void> emailAuth() async {
+    final emailValue = email.text.trim();
+    if (emailValue.isEmpty || !emailValue.contains('@')) {
+      setState(() => message = 'Please enter a valid email address.');
+      return;
+    }
+    if (password.text.length < 6) {
+      setState(() => message = 'Password must be at least 6 characters.');
+      return;
+    }
     setState(() { busy = true; message = ''; });
     try {
       final auth = FirebaseAuth.instance;
@@ -271,8 +280,11 @@ class _AuthPageState extends State<AuthPage> {
               onPressed: () { if (Navigator.of(context).canPop()) Navigator.of(context).pop(); },
               icon: const Icon(Icons.close, color: Colors.white54, size: 28))),
             const SizedBox(height: 78),
-            const Text('Log in to TikTok Live', textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800)),
+            Text(createAccount ? 'Create your account' : 'Log in to TikTok Live', textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 10),
+            Text(createAccount ? 'Sign up with your email and password' : 'Welcome back! Log in to continue',
+              textAlign: TextAlign.center, style: const TextStyle(color: Colors.white60, fontSize: 14)),
             const SizedBox(height: 54),
             TextButton(
               onPressed: () => setState(() { phoneMode = !phoneMode; message = ''; verificationId = null; }),
@@ -298,7 +310,7 @@ class _AuthPageState extends State<AuthPage> {
                 onPressed: busy ? null : emailAuth,
                 child: Text(busy ? 'Please wait...' : createAccount ? 'Sign up' : 'Log in'))),
               TextButton(onPressed: () => setState(() { createAccount = !createAccount; message = ''; }),
-                child: Text(createAccount ? 'Already have an account? Log in' : 'Don’t have an account? Sign up',
+                child: Text(createAccount ? 'Already have an account? Log in' : 'New here? Create an account',
                   style: const TextStyle(color: Color(0xFFFE2C55), fontSize: 15))),
             ] else ...[
               IntlPhoneField(controller: phone, initialCountryCode: 'PK', disableLengthCheck: false,
