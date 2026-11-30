@@ -1192,15 +1192,24 @@ class _VideoFeedCardState extends State<VideoFeedCard> {
     if (creatorId.isEmpty || creatorId == currentUser?.uid || actionBusy) return;
     if (!await _requireLogin()) return;
     final user = currentUser!;
-    final followRef = FirebaseFirestore.instance.collection('Users').doc(creatorId)
+    final db = FirebaseFirestore.instance;
+    final followRef = db.collection('Users').doc(creatorId)
       .collection('Followers').doc(user.uid);
+    final followingRef = db.collection('Users').doc(user.uid)
+      .collection('Following').doc(creatorId);
     setState(() => actionBusy = true);
     try {
       if (following) {
-        await followRef.delete();
+        await db.runTransaction((tx) async {
+          tx.delete(followRef);
+          tx.delete(followingRef);
+        });
         if (mounted) setState(() => following = false);
       } else {
-        await followRef.set({'uid': user.uid, 'createdAt': FieldValue.serverTimestamp()});
+        await db.runTransaction((tx) async {
+          tx.set(followRef, {'uid': user.uid, 'createdAt': FieldValue.serverTimestamp()});
+          tx.set(followingRef, {'uid': creatorId, 'createdAt': FieldValue.serverTimestamp()});
+        });
         if (mounted) setState(() => following = true);
       }
     } catch (_) {
@@ -1523,8 +1532,14 @@ class _ProfilePageState extends State<ProfilePage> {
                       Text(username, style: const TextStyle(color: Colors.white54)),
                       const SizedBox(height: 22),
                       Row(children: [
-                        _profileStat(docs.length.toString(), 'Following'),
-                        _profileStat('0', 'Followers'),
+                        StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(
+                          stream: userRef.collection('Following').snapshots(),
+                          builder: (context, snap) => _profileStat(
+                            (snap.data?.docs.length ?? 0).toString(), 'Following')),
+                        StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(
+                          stream: userRef.collection('Followers').snapshots(),
+                          builder: (context, snap) => _profileStat(
+                            (snap.data?.docs.length ?? 0).toString(), 'Followers')),
                         _profileStat(totalLikes >= 1000 ? '${(totalLikes/1000).toStringAsFixed(1)}K' : totalLikes.toString(), 'Likes'),
                       ]),
                     ])),
