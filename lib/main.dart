@@ -1202,10 +1202,97 @@ class _VideoFeedCardState extends State<VideoFeedCard> {
     );
   }
 }
-class DiscoverPage extends StatelessWidget {
+class DiscoverPage extends StatefulWidget {
   const DiscoverPage({super.key});
   @override
-  Widget build(BuildContext context) => const Center(child: Text('DISCOVER', style: TextStyle(color: gold, fontSize: 28)));
+  State<DiscoverPage> createState() => _DiscoverPageState();
+}
+
+class _DiscoverPageState extends State<DiscoverPage> {
+  final searchController = TextEditingController();
+  String query = '';
+
+  @override
+  void dispose() {
+    searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: TextField(
+              controller: searchController,
+              onChanged: (value) => setState(() => query = value.trim().toLowerCase()),
+              decoration: InputDecoration(
+                hintText: 'Search videos and creators',
+                prefixIcon: const Icon(Icons.search, color: gold),
+                suffixIcon: query.isEmpty ? null : IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () { searchController.clear(); setState(() => query = ''); },
+                ),
+                filled: true,
+                fillColor: const Color(0xFF171717),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+              ),
+            ),
+          ),
+          Expanded(
+            child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+              stream: FirebaseFirestore.instance.collection('Videos')
+                .where('status', isEqualTo: 'published')
+                .orderBy('createdAt', descending: true).limit(100).snapshots(),
+              builder: (context, snapshot) {
+                if (snapshot.hasError) return const Center(child: Text('Search is unavailable. Check Firestore rules and indexes.'));
+                if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+                final docs = snapshot.data!.docs.where((doc) {
+                  if (query.isEmpty) return true;
+                  final data = doc.data();
+                  final caption = (data['caption'] ?? '').toString().toLowerCase();
+                  final creator = (data['displayName'] ?? '').toString().toLowerCase();
+                  return caption.contains(query) || creator.contains(query);
+                }).toList();
+                if (docs.isEmpty) return Center(
+                  child: Text(query.isEmpty ? 'No videos to discover yet.' : 'No results for "$query".',
+                    style: const TextStyle(color: Colors.white70)),
+                );
+                return ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 20),
+                  itemCount: docs.length,
+                  itemBuilder: (context, index) {
+                    final doc = docs[index];
+                    final data = doc.data();
+                    final caption = (data['caption'] ?? 'Video').toString();
+                    final creator = (data['displayName'] ?? 'Creator').toString();
+                    return Card(
+                      color: const Color(0xFF171717),
+                      child: ListTile(
+                        leading: const CircleAvatar(backgroundColor: Color(0xFF29231A),
+                          child: Icon(Icons.play_arrow, color: gold)),
+                        title: Text(caption, maxLines: 2, overflow: TextOverflow.ellipsis),
+                        subtitle: Text('by $creator'),
+                        trailing: const Icon(Icons.chevron_right, color: gold),
+                        onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                          builder: (_) => Scaffold(
+                            appBar: AppBar(title: const Text('DISCOVER VIDEO')),
+                            body: VideoFeedCard(videoId: doc.id, data: data),
+                          ),
+                        )),
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
 }
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
