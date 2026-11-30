@@ -146,11 +146,26 @@ class _AuthPageState extends State<AuthPage> {
     }
   }
 
+  String? _normalizedPakistanPhone(String input) {
+    // Accept 03XXXXXXXXX, 3XXXXXXXXX, 92XXXXXXXXXX, or +92XXXXXXXXXX.
+    var digits = input.replaceAll(RegExp(r'\\D'), '');
+    if (digits.startsWith('0092')) digits = digits.substring(2);
+    if (digits.startsWith('0')) digits = digits.substring(1);
+    if (digits.startsWith('92')) digits = digits.substring(2);
+    if (digits.length != 10 || !digits.startsWith('3')) return null;
+    return '+92$digits';
+  }
+
   Future<void> sendCode() async {
+    final normalizedPhone = _normalizedPakistanPhone(phone.text);
+    if (normalizedPhone == null) {
+      setState(() => message = 'Enter a valid Pakistani mobile number, e.g. 03XXXXXXXXX or +923XXXXXXXXX.');
+      return;
+    }
     setState(() { busy = true; message = ''; });
     try {
       await FirebaseAuth.instance.verifyPhoneNumber(
-        phoneNumber: phone.text.trim(),
+        phoneNumber: normalizedPhone,
         verificationCompleted: (credential) async {
           await FirebaseAuth.instance.signInWithCredential(credential);
           if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
