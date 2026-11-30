@@ -102,7 +102,11 @@ jobs:
           cd android
           ./gradlew signingReport | tee ../build/android-signing-report.txt
           cd ..
-          grep -E 'Variant:|SHA1:|SHA-256:' build/android-signing-report.txt > build/firebase-sha-fingerprints.txt
+          grep -E 'Variant:|SHA-1:|SHA1:|SHA-256:' build/android-signing-report.txt > build/firebase-sha-fingerprints.txt
+          if ! grep -q 'SHA-1:' build/firebase-sha-fingerprints.txt && ! grep -q 'SHA1:' build/firebase-sha-fingerprints.txt; then
+            echo 'ERROR: Gradle signing report did not contain SHA-1 fingerprints' >&2
+            exit 1
+          fi
           cat build/firebase-sha-fingerprints.txt
 
       - name: Build APK
