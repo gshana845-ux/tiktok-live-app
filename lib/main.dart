@@ -385,12 +385,6 @@ class _AuthPageState extends State<AuthPage> {
                   onPressed: busy ? null : () => setState(() { phoneMode = false; message = ''; verificationId = null; }),
                   style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white24)),
                   child: const Text('Continue with Email')),
-              if (createAccount)
-                TextButton(onPressed: busy ? null : () {
-                  Navigator.of(context).pushReplacement(MaterialPageRoute(
-                    builder: (_) => const AuthPage(initialCreateAccount: false)));
-                }, child: const Text('Already have an account?  Log in',
-                  style: TextStyle(color: Colors.white70))),
             ],
             if (message.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text(message, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFFE2C55), fontSize: 13))),
@@ -409,9 +403,17 @@ class _AuthPageState extends State<AuthPage> {
             const SizedBox(height: 10),
             _socialLoginButton(icon: const Icon(Icons.apple, size: 25, color: Colors.white),
               label: 'Continue with Apple', onPressed: busy ? null : appleAuth),
-            const SizedBox(height: 52),
-            const Text('By continuing, you agree to our Terms of Service and Privacy Policy.',
-              textAlign: TextAlign.center, style: TextStyle(color: Colors.white38, fontSize: 12, height: 1.5)),
+            if (createAccount)
+              TextButton(onPressed: busy ? null : () {
+                Navigator.of(context).pushReplacement(MaterialPageRoute(
+                  builder: (_) => const AuthPage(initialCreateAccount: false)));
+              }, child: const Text('Already have an account?  Log in',
+                style: TextStyle(color: Colors.white70))),
+            const SizedBox(height: 30),
+            Text(createAccount
+              ? 'By continuing with an account located in Pakistan, you agree to our Terms of Service and Privacy Policy. You may receive updates via email, SMS or other messaging services and can opt out at any time. Learn more.'
+              : 'By continuing, you agree to our Terms of Service and Privacy Policy.',
+              textAlign: TextAlign.center, style: const TextStyle(color: Colors.white38, fontSize: 12, height: 1.5)),
             const SizedBox(height: 20),
             const Text('TikTok Live • Watch • Connect • Go Live', textAlign: TextAlign.center,
               style: TextStyle(color: Colors.white38, fontSize: 12)),
