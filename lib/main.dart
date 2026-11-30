@@ -48,7 +48,8 @@ class TikTokLiveApp extends StatelessWidget {
 }
 
 class AuthPage extends StatefulWidget {
-  const AuthPage({super.key});
+  const AuthPage({super.key, this.initialCreateAccount = false});
+  final bool initialCreateAccount;
   @override
   State<AuthPage> createState() => _AuthPageState();
 }
@@ -59,6 +60,11 @@ class _AuthPageState extends State<AuthPage> {
   final phone = TextEditingController();
   final otp = TextEditingController();
   bool phoneMode = false, createAccount = false, busy = false;
+  @override
+  void initState() {
+    super.initState();
+    createAccount = widget.initialCreateAccount;
+  }
   String? verificationId;
   String message = '';
   String? completePhoneNumber;
@@ -201,6 +207,25 @@ class _AuthPageState extends State<AuthPage> {
   }
 
 
+  Future<void> resetPassword() async {
+    final emailValue = email.text.trim();
+    if (emailValue.isEmpty || !emailValue.contains('@')) {
+      setState(() => message = 'Enter your email address first to reset your password.');
+      return;
+    }
+    setState(() { busy = true; message = ''; });
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: emailValue);
+      if (mounted) setState(() => message = 'Password reset link sent. Check your email.');
+    } on FirebaseAuthException catch (e) {
+      if (mounted) setState(() => message = e.message ?? e.code);
+    } catch (e) {
+      if (mounted) setState(() => message = 'Could not send reset email. Please try again.');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
   Future<void> sendCode() async {
     final normalizedPhone = completePhoneNumber;
     if (normalizedPhone == null || normalizedPhone.trim().isEmpty) {
@@ -305,11 +330,27 @@ class _AuthPageState extends State<AuthPage> {
                   enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white24)),
                   focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white)))),
               const SizedBox(height: 18),
+              if (!createAccount)
+                Align(alignment: Alignment.centerRight, child: TextButton(
+                  onPressed: busy ? null : resetPassword,
+                  child: const Text('Forgot password?', style: TextStyle(color: Color(0xFFD6AD55))))),
               SizedBox(height: 48, child: FilledButton(
                 style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFE2C55), foregroundColor: Colors.white),
                 onPressed: busy ? null : emailAuth,
-                child: Text(busy ? 'Please wait...' : createAccount ? 'Sign up' : 'Log in'))),
-              TextButton(onPressed: () => setState(() { createAccount = !createAccount; message = ''; }),
+                child: Text(busy ? 'Please wait...' : createAccount ? 'Create account' : 'Log in'))),
+              TextButton(onPressed: busy ? null : () {
+                if (createAccount) {
+                  if (Navigator.of(context).canPop()) {
+                    Navigator.of(context).pop();
+                  } else {
+                    Navigator.of(context).pushReplacement(MaterialPageRoute(
+                      builder: (_) => const AuthPage(initialCreateAccount: false)));
+                  }
+                } else {
+                  Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const AuthPage(initialCreateAccount: true)));
+                }
+              },
                 child: Text(createAccount ? 'Already have an account? Log in' : 'New here? Create an account',
                   style: const TextStyle(color: Color(0xFFFE2C55), fontSize: 15))),
             ] else ...[
