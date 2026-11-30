@@ -64,6 +64,7 @@ class _AuthPageState extends State<AuthPage> {
   void initState() {
     super.initState();
     createAccount = widget.initialCreateAccount;
+    phoneMode = widget.initialCreateAccount;
   }
   String? verificationId;
   String message = '';
@@ -305,17 +306,19 @@ class _AuthPageState extends State<AuthPage> {
               onPressed: () { if (Navigator.of(context).canPop()) Navigator.of(context).pop(); },
               icon: const Icon(Icons.close, color: Colors.white54, size: 28))),
             const SizedBox(height: 78),
-            Text(createAccount ? 'Create your account' : 'Log in to TikTok Live', textAlign: TextAlign.center,
+            Text(createAccount ? 'Sign up for Tik Tok' : 'Log in to TikTok Live', textAlign: TextAlign.center,
               style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800)),
             const SizedBox(height: 10),
-            Text(createAccount ? 'Sign up with your email and password' : 'Welcome back! Log in to continue',
-              textAlign: TextAlign.center, style: const TextStyle(color: Colors.white60, fontSize: 14)),
-            const SizedBox(height: 54),
-            TextButton(
-              onPressed: () => setState(() { phoneMode = !phoneMode; message = ''; verificationId = null; }),
-              child: const Text('Use phone / email / username',
-                style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600))),
-            const SizedBox(height: 24),
+            if (!createAccount)
+              const Text('Welcome back! Log in to continue',
+                textAlign: TextAlign.center, style: TextStyle(color: Colors.white60, fontSize: 14)),
+            const SizedBox(height: 38),
+            if (!createAccount)
+              TextButton(
+                onPressed: () => setState(() { phoneMode = !phoneMode; message = ''; verificationId = null; }),
+                child: const Text('Use phone / email / username',
+                  style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600))),
+            if (!createAccount) const SizedBox(height: 24),
             if (!phoneMode) ...[
               TextField(controller: email, keyboardType: TextInputType.emailAddress,
                 style: const TextStyle(color: Colors.white),
@@ -340,18 +343,14 @@ class _AuthPageState extends State<AuthPage> {
                 child: Text(busy ? 'Please wait...' : createAccount ? 'Create account' : 'Log in'))),
               TextButton(onPressed: busy ? null : () {
                 if (createAccount) {
-                  if (Navigator.of(context).canPop()) {
-                    Navigator.of(context).pop();
-                  } else {
-                    Navigator.of(context).pushReplacement(MaterialPageRoute(
-                      builder: (_) => const AuthPage(initialCreateAccount: false)));
-                  }
+                  Navigator.of(context).pushReplacement(MaterialPageRoute(
+                    builder: (_) => const AuthPage(initialCreateAccount: false)));
                 } else {
                   Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => const AuthPage(initialCreateAccount: true)));
                 }
               },
-                child: Text(createAccount ? 'Already have an account? Log in' : 'New here? Create an account',
+                child: Text(createAccount ? 'Already have an account?  Log in' : 'New here? Create an account',
                   style: const TextStyle(color: Color(0xFFFE2C55), fontSize: 15))),
             ] else ...[
               IntlPhoneField(controller: phone, initialCountryCode: 'PK', disableLengthCheck: false,
@@ -374,9 +373,24 @@ class _AuthPageState extends State<AuthPage> {
               SizedBox(height: 48, child: FilledButton(
                 style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFE2C55), foregroundColor: Colors.white),
                 onPressed: busy ? null : verificationId == null ? sendCode : verifyCode,
-                child: Text(busy ? 'Please wait...' : verificationId == null ? 'Send code' : 'Verify code'))),
-              TextButton(onPressed: () => setState(() { phoneMode = false; message = ''; verificationId = null; }),
-                child: const Text('Use email instead', style: TextStyle(color: Colors.white70))),
+                child: Text(busy ? 'Please wait...' : verificationId == null ? 'Continue' : 'Verify code'))),
+              if (createAccount)
+                const Padding(padding: EdgeInsets.symmetric(vertical: 16), child: Text('or',
+                  textAlign: TextAlign.center, style: TextStyle(color: Colors.white70)))
+              else
+                TextButton(onPressed: () => setState(() { phoneMode = false; message = ''; verificationId = null; }),
+                  child: const Text('Use email instead', style: TextStyle(color: Colors.white70))),
+              if (createAccount)
+                OutlinedButton(
+                  onPressed: busy ? null : () => setState(() { phoneMode = false; message = ''; verificationId = null; }),
+                  style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white24)),
+                  child: const Text('Continue with Email')),
+              if (createAccount)
+                TextButton(onPressed: busy ? null : () {
+                  Navigator.of(context).pushReplacement(MaterialPageRoute(
+                    builder: (_) => const AuthPage(initialCreateAccount: false)));
+                }, child: const Text('Already have an account?  Log in',
+                  style: TextStyle(color: Colors.white70))),
             ],
             if (message.isNotEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text(message, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFFE2C55), fontSize: 13))),
