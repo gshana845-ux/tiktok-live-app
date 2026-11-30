@@ -106,7 +106,7 @@ class _AuthPageState extends State<AuthPage> {
       if (loginResult.status != LoginStatus.success || loginResult.accessToken == null) {
         throw FirebaseAuthException(code: 'facebook-login-failed', message: loginResult.message ?? 'Facebook login was not completed.');
       }
-      final credential = FacebookAuthProvider.credential(loginResult.accessToken!.token);
+      final credential = FacebookAuthProvider.credential(loginResult.accessToken!.tokenString);
       final result = await FirebaseAuth.instance.signInWithCredential(credential);
       final user = result.user;
       if (user != null) {
