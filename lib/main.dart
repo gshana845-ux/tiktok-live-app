@@ -1469,59 +1469,136 @@ class _ProfilePageState extends State<ProfilePage> {
     }
   }
 
+  int profileTab = 0;
+
   @override
   Widget build(BuildContext context) {
     final user = FirebaseAuth.instance.currentUser;
-    final dobText = dateOfBirth == null
-        ? 'Add your date of birth'
-        : '${dateOfBirth!.day.toString().padLeft(2, '0')}-${dateOfBirth!.month.toString().padLeft(2, '0')}-${dateOfBirth!.year}';
     if (user == null) {
-      return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Icon(Icons.account_circle, color: gold, size: 64),
-        const SizedBox(height: 12),
-        const Text('Watch videos without an account'),
-        const SizedBox(height: 12),
-        FilledButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AuthPage())),
-          child: const Text('CREATE ACCOUNT / LOG IN')),
-      ]));
+      return Scaffold(backgroundColor: Colors.black, body: Center(child: Column(
+        mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.account_circle, color: gold, size: 70),
+          const SizedBox(height: 12),
+          const Text('Log in to view your profile'),
+          const SizedBox(height: 12),
+          FilledButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AuthPage())),
+            child: const Text('CREATE ACCOUNT / LOG IN')),
+        ],
+      )));
     }
-    return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-      const Icon(Icons.account_circle, color: gold, size: 64),
-      const SizedBox(height: 12),
-      Text(user?.displayName ?? user?.email ?? user?.phoneNumber ?? 'Your profile'),
-      const SizedBox(height: 8),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 28),
-        child: Text(
-          bioController.text.isEmpty ? 'Add a short bio to introduce yourself' : bioController.text,
-          textAlign: TextAlign.center,
-          style: const TextStyle(color: Colors.white70),
-        ),
-      ),
-      const SizedBox(height: 8),
-      OutlinedButton.icon(
-        onPressed: loadingBio || savingBio ? null : _editBio,
-        icon: const Icon(Icons.edit_outlined),
-        label: Text(loadingBio ? 'LOADING BIO...' : savingBio ? 'SAVING BIO...' : 'EDIT BIO'),
-      ),
-      const SizedBox(height: 12),
-      OutlinedButton.icon(
-        onPressed: loadingDob || savingDob ? null : _chooseDateOfBirth,
-        icon: const Icon(Icons.cake_outlined),
-        label: Text(loadingDob ? 'LOADING DATE OF BIRTH...' : savingDob ? 'SAVING...' : 'DATE OF BIRTH  •  $dobText'),
-      ),
-      const Padding(
-        padding: EdgeInsets.only(top: 6),
-        child: Text('Your date of birth is saved privately to your account.', style: TextStyle(color: Colors.white54, fontSize: 11)),
-      ),
-      const SizedBox(height: 18),
-      FilledButton.icon(
-        onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsPage())),
-        icon: const Icon(Icons.settings),
-        label: const Text('SETTINGS & PRIVACY'),
-      ),
-    ]));
+    final userRef = FirebaseFirestore.instance.collection('Users').doc(user.uid);
+    final videosQuery = FirebaseFirestore.instance.collection('Videos')
+      .where('uid', isEqualTo: user.uid).where('status', isEqualTo: 'published')
+      .orderBy('createdAt', descending: true);
+    final dobText = dateOfBirth == null ? 'Add your date of birth' :
+      '${dateOfBirth!.day.toString().padLeft(2, '0')}-${dateOfBirth!.month.toString().padLeft(2, '0')}-${dateOfBirth!.year}';
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: SafeArea(child: StreamBuilder<DocumentSnapshot<Map<String,dynamic>>>(
+        stream: userRef.snapshots(),
+        builder: (context, profileSnap) {
+          final data = profileSnap.data?.data() ?? {};
+          final displayName = (data['displayName'] ?? user.displayName ?? user.email?.split('@').first ?? 'Creator').toString();
+          final username = (data['username'] ?? '@${user.uid.substring(0, user.uid.length > 8 ? 8 : user.uid.length)}').toString();
+          final photo = (data['photoURL'] ?? user.photoURL ?? '').toString();
+          final bio = (data['bio'] ?? bioController.text).toString();
+          return StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(
+            stream: videosQuery.snapshots(),
+            builder: (context, videoSnap) {
+              final docs = videoSnap.data?.docs ?? [];
+              final totalLikes = docs.fold<int>(0, (sum,d) => sum + ((d.data()['likes'] as num?)?.toInt() ?? 0));
+              return CustomScrollView(slivers: [
+                SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                  child: Row(children: [
+                    IconButton(onPressed: _editBio, icon: const Icon(Icons.edit, color: Colors.white70)),
+                    const Spacer(),
+                    IconButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsPage())),
+                      icon: const Icon(Icons.menu, color: Colors.white70, size: 30)),
+                  ]))),
+                SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.symmetric(horizontal: 18),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(displayName, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Colors.white)),
+                      const SizedBox(height: 4),
+                      Text(username, style: const TextStyle(color: Colors.white54)),
+                      const SizedBox(height: 22),
+                      Row(children: [
+                        _profileStat(docs.length.toString(), 'Following'),
+                        _profileStat('0', 'Followers'),
+                        _profileStat(totalLikes >= 1000 ? '${(totalLikes/1000).toStringAsFixed(1)}K' : totalLikes.toString(), 'Likes'),
+                      ]),
+                    ])),
+                    Column(children: [
+                      CircleAvatar(radius: 48, backgroundColor: const Color(0xFF292929),
+                        backgroundImage: photo.isNotEmpty ? NetworkImage(photo) : null,
+                        child: photo.isEmpty ? const Icon(Icons.person, size: 54, color: Colors.white70) : null),
+                      const SizedBox(height: 6),
+                      OutlinedButton(onPressed: _editBio, child: const Text('Edit profile')),
+                    ]),
+                  ]))),
+                SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.fromLTRB(18, 20, 18, 12),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(bio.isEmpty ? 'Add a bio to introduce yourself' : bio,
+                      style: const TextStyle(color: Colors.white, fontSize: 15)),
+                    const SizedBox(height: 12),
+                    Wrap(spacing: 8, runSpacing: 8, children: [
+                      OutlinedButton.icon(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsPage())),
+                        icon: const Icon(Icons.stars, color: Colors.pinkAccent), label: const Text('TikTok Studio')),
+                      OutlinedButton.icon(onPressed: _chooseDateOfBirth, icon: const Icon(Icons.cake_outlined),
+                        label: Text('Birthday: $dobText')),
+                    ]),
+                  ]))),
+                SliverToBoxAdapter(child: Row(children: [
+                  _profileTab(Icons.grid_on, 0), _profileTab(Icons.lock_outline, 1),
+                  _profileTab(Icons.repeat, 2), _profileTab(Icons.bookmark_border, 3),
+                  _profileTab(Icons.favorite_border, 4),
+                ])),
+                if (profileTab == 0) ...[
+                  if (videoSnap.connectionState == ConnectionState.waiting && docs.isEmpty)
+                    const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(30), child: Center(child: CircularProgressIndicator())))
+                  else if (docs.isEmpty)
+                    const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(40), child: Center(child: Text('Your videos will appear here', style: TextStyle(color: Colors.white54)))))
+                  else SliverPadding(padding: const EdgeInsets.only(top: 2), sliver: SliverGrid(
+                    delegate: SliverChildBuilderDelegate((context,index) {
+                      final item = docs[index].data();
+                      final url = (item['videoUrl'] ?? '').toString();
+                      return GestureDetector(onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) =>
+                        VideoFeedCard(videoId: docs[index].id, data: item))),
+                        child: Stack(fit: StackFit.expand, children: [
+                          Container(color: const Color(0xFF222222), child: const Center(child: Icon(Icons.play_circle_outline, color: Colors.white70, size: 34))),
+                          Positioned(left: 6,bottom: 5,child: Row(children: [
+                            const Icon(Icons.play_arrow, color: Colors.white, size: 17),
+                            Text((item['views'] ?? 0).toString(), style: const TextStyle(color: Colors.white, fontSize: 12)),
+                          ])),
+                        ]),
+                      );
+                    }, childCount: docs.length),
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, crossAxisSpacing: 2, mainAxisSpacing: 2, childAspectRatio: .68),
+                  )),
+                ] else
+                  SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.all(35), child: Center(child: Text(
+                    ['','Private videos','Reposts','Saved videos','Liked videos'][profileTab],
+                    style: const TextStyle(color: Colors.white54))))),
+              ]);
+            },
+          );
+        },
+      )),
+    );
   }
+
+  Widget _profileStat(String value, String label) => Expanded(child: Column(children: [
+    Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white)),
+    const SizedBox(height: 2),
+    Text(label, style: const TextStyle(color: Colors.white54, fontSize: 12)),
+  ]));
+
+  Widget _profileTab(IconData icon, int index) => Expanded(child: InkWell(
+    onTap: () => setState(() => profileTab = index),
+    child: Container(padding: const EdgeInsets.symmetric(vertical: 14),
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: profileTab == index ? Colors.white : Colors.transparent, width: 2))),
+      child: Icon(icon, color: profileTab == index ? Colors.white : Colors.white38, size: 25)),
+  ));
 }
 
 class SettingsPage extends StatefulWidget {
