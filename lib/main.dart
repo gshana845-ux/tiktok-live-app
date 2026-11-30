@@ -83,7 +83,8 @@ class _AuthPageState extends State<AuthPage> {
     } on FirebaseAuthException catch (e) {
       if (mounted) setState(() => message = e.message ?? e.code);
     } catch (e) {
-      if (mounted) setState(() => message = 'Google sign-in failed. Check Firebase Google provider and SHA keys.');
+      debugPrint('Google sign-in detailed error: $e');
+      if (mounted) setState(() => message = 'Google sign-in error: $e');
     } finally { if (mounted) setState(() => busy = false); }
   }
 
