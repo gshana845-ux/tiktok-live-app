@@ -125,15 +125,22 @@ class _AuthPageState extends State<AuthPage> {
         : await auth.signInWithEmailAndPassword(email: email.text.trim(), password: password.text);
       final user = result.user;
       if (user != null) {
-        await FirebaseFirestore.instance.collection('Users').doc(user.uid).set({
-          'uid': user.uid, 'email': user.email, 'createdAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
+        // Authentication must not be reported as failed just because the
+        // optional Firestore profile write is blocked by security rules.
+        try {
+          await FirebaseFirestore.instance.collection('Users').doc(user.uid).set({
+            'uid': user.uid, 'email': user.email,
+            'createdAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+        } catch (profileError) {
+          debugPrint('TikTok Live profile sync failed: $profileError');
+        }
       }
       if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
     } on FirebaseAuthException catch (e) {
-      setState(() => message = e.message ?? e.code);
-    } catch (_) {
-      setState(() => message = 'Login failed. Please try again.');
+      if (mounted) setState(() => message = e.message ?? e.code);
+    } catch (e) {
+      if (mounted) setState(() => message = 'Could not complete sign-in: $e');
     } finally {
       if (mounted) setState(() => busy = false);
     }
