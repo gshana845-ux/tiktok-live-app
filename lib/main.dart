@@ -1193,9 +1193,24 @@ class _VideoFeedCardState extends State<VideoFeedCard> {
                 icon: const Icon(Icons.mode_comment_outlined, color: gold)),
               Text((widget.data['commentsCount'] ?? 0).toString()),
               const Spacer(),
-              IconButton(onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Share is coming soon.'))),
-                icon: const Icon(Icons.share_outlined, color: gold)),
+              IconButton(
+                tooltip: 'Share video',
+                onPressed: () async {
+                  final url = (widget.data['videoUrl'] ?? '').toString();
+                  final caption = (widget.data['caption'] ?? '').toString();
+                  if (url.isEmpty) return;
+                  try {
+                    await Share.share(
+                      caption.isEmpty ? 'Watch this video on TikTok Live: $url' : '$caption\n$url',
+                      subject: 'Watch on TikTok Live',
+                    );
+                  } catch (_) {
+                    if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Could not open the share menu.')));
+                  }
+                },
+                icon: const Icon(Icons.share_outlined, color: gold),
+              ),
             ]),
           ])),
       ]),
