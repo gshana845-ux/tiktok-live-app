@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:intl_phone_field/intl_phone_field.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -97,9 +98,16 @@ class _AuthPageState extends State<AuthPage> {
   Future<void> facebookAuth() async {
     setState(() { busy = true; message = ''; });
     try {
-      final provider = OAuthProvider('facebook.com');
-      provider.addScope('email');
-      final result = await FirebaseAuth.instance.signInWithProvider(provider);
+      final loginResult = await FacebookAuth.instance.login(permissions: ['email', 'public_profile']);
+      if (loginResult.status == LoginStatus.cancelled) {
+        if (mounted) setState(() => message = 'Facebook login cancelled.');
+        return;
+      }
+      if (loginResult.status != LoginStatus.success || loginResult.accessToken == null) {
+        throw FirebaseAuthException(code: 'facebook-login-failed', message: loginResult.message ?? 'Facebook login was not completed.');
+      }
+      final credential = FacebookAuthProvider.credential(loginResult.accessToken!.token);
+      final result = await FirebaseAuth.instance.signInWithCredential(credential);
       final user = result.user;
       if (user != null) {
         try {
