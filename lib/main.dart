@@ -94,6 +94,32 @@ class _AuthPageState extends State<AuthPage> {
     } finally { if (mounted) setState(() => busy = false); }
   }
 
+  Future<void> facebookAuth() async {
+    setState(() { busy = true; message = ''; });
+    try {
+      final provider = OAuthProvider('facebook.com');
+      provider.addScope('email');
+      final result = await FirebaseAuth.instance.signInWithProvider(provider);
+      final user = result.user;
+      if (user != null) {
+        try {
+          await FirebaseFirestore.instance.collection('Users').doc(user.uid).set({
+            'uid': user.uid, 'email': user.email, 'displayName': user.displayName,
+            'photoURL': user.photoURL, 'provider': 'facebook',
+            'createdAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+        } catch (profileError) {
+          debugPrint('Facebook login succeeded; profile sync deferred: $profileError');
+        }
+      }
+      if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
+    } on FirebaseAuthException catch (e) {
+      if (mounted) setState(() => message = e.message ?? e.code);
+    } catch (e) {
+      if (mounted) setState(() => message = 'Facebook login could not start: $e');
+    } finally { if (mounted) setState(() => busy = false); }
+  }
+
   Future<void> appleAuth() async {
     setState(() { busy = true; message = ''; });
     try {
@@ -300,6 +326,9 @@ class _AuthPageState extends State<AuthPage> {
               Expanded(child: Divider(color: Colors.white24)),
             ]),
             const SizedBox(height: 18),
+            _socialLoginButton(icon: const Icon(Icons.facebook, size: 25, color: Color(0xFF1877F2)),
+              label: 'Continue with Facebook', onPressed: busy ? null : facebookAuth),
+            const SizedBox(height: 10),
             _socialLoginButton(icon: const Icon(Icons.g_mobiledata, size: 30, color: Colors.white),
               label: 'Continue with Google', onPressed: busy ? null : googleAuth),
             const SizedBox(height: 10),
