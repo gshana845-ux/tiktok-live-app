@@ -1256,6 +1256,7 @@ class _VideoFeedCardState extends State<VideoFeedCard> {
       ])),
     ]));
   }
+}
 class DiscoverPage extends StatefulWidget {
   const DiscoverPage({super.key});
   @override
