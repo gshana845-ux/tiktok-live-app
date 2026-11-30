@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "899672106758-9pfet2as5308nkdag1bp7f31ss8mv9eh.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.shani.stream",
+            "certificate_hash": "ad9fa6db29ecf9d89d25791a04a2f39ded6bed01"
+          }
+        },
+        {
           "client_id": "899672106758-vi6hsl04gaf2ie92t8mj9g0kb49t8oh9.apps.googleusercontent.com",
           "client_type": 3
         }
