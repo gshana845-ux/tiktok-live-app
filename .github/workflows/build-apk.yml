@@ -113,6 +113,7 @@ jobs:
               tree = ET.ElementTree(root)
 
           values = {
+              "app_name": "tiktok live",
               "facebook_app_id": app_id,
               "fb_login_protocol_scheme": "fb" + app_id,
               "facebook_client_token": client_token,
