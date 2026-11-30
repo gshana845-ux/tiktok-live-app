@@ -21,6 +21,7 @@ dependencies:
   video_player: ^2.14.1
   video_trimmer: ^6.0.0
   pro_video_editor: ^2.55.0
+  share_plus: ^10.1.4
 
 dev_dependencies:
   flutter_test:
