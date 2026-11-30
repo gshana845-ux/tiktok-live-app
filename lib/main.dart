@@ -287,47 +287,53 @@ class _HomePageState extends State<HomePage> {
   int selected = 0;
   @override
   Widget build(BuildContext context) {
-    const pages = [ForYouPage(), LivePage(), DiscoverPage(), ProfilePage()];
+    final pages = [const ForYouPage(), const FriendsPage(), const SizedBox.shrink(), const InboxPage(), const ProfilePage()];
     return Scaffold(
-      appBar: AppBar(title: const Text('TIKTOK LIVE', style: TextStyle(color: gold, fontWeight: FontWeight.bold)),
-        actions: [
-          if (FirebaseAuth.instance.currentUser == null)
-            TextButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AuthPage())),
-              child: const Text('LOG IN', style: TextStyle(color: gold)))
-          else
-            IconButton(tooltip: 'Sign out', onPressed: () => FirebaseAuth.instance.signOut(), icon: const Icon(Icons.logout)),
-        ]),
-      body: pages[selected],
-      floatingActionButton: selected == 0 ? FloatingActionButton.extended(
-        backgroundColor: gold, foregroundColor: black,
-        onPressed: () async {
-          if (FirebaseAuth.instance.currentUser == null) {
-            await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AuthPage()));
-            if (FirebaseAuth.instance.currentUser == null || !context.mounted) return;
-          }
-          if (context.mounted) Navigator.of(context).push(MaterialPageRoute(builder: (_) => const UploadVideoPage()));
-        },
-        icon: const Icon(Icons.add), label: const Text('UPLOAD VIDEO')) : null,
+      extendBody: true,
+      body: IndexedStack(index: selected == 2 ? 0 : selected, children: pages),
       bottomNavigationBar: NavigationBar(
-        backgroundColor: const Color(0xFF141414), selectedIndex: selected,
+        backgroundColor: Colors.black,
+        indicatorColor: Colors.transparent,
+        selectedIndex: selected,
         onDestinationSelected: (i) async {
-          if (i == 3 && FirebaseAuth.instance.currentUser == null) {
+          if ((i == 4 || i == 3) && FirebaseAuth.instance.currentUser == null) {
             await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AuthPage()));
             if (FirebaseAuth.instance.currentUser == null) return;
+          }
+          if (i == 2) {
+            if (FirebaseAuth.instance.currentUser == null) {
+              await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AuthPage()));
+              if (FirebaseAuth.instance.currentUser == null) return;
+            }
+            if (!mounted) return;
+            await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const UploadVideoPage()));
+            return;
           }
           if (mounted) setState(() => selected = i);
         },
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.play_circle), label: 'For You'),
-          NavigationDestination(icon: Icon(Icons.live_tv), label: 'Live'),
-          NavigationDestination(icon: Icon(Icons.explore), label: 'Discover'),
-          NavigationDestination(icon: Icon(Icons.person), label: 'Profile'),
+          NavigationDestination(icon: Icon(Icons.home_filled), label: 'Home'),
+          NavigationDestination(icon: Icon(Icons.people_outline), label: 'Friends'),
+          NavigationDestination(icon: Icon(Icons.add_box, size: 32), label: 'Create'),
+          NavigationDestination(icon: Icon(Icons.chat_bubble_outline), label: 'Inbox'),
+          NavigationDestination(icon: Icon(Icons.person_outline), label: 'Profile'),
         ],
       ),
     );
   }
 }
 
+class FriendsPage extends StatelessWidget {
+  const FriendsPage({super.key});
+  @override
+  Widget build(BuildContext context) => const Center(child: Text('Friends videos will appear here'));
+}
+
+class InboxPage extends StatelessWidget {
+  const InboxPage({super.key});
+  @override
+  Widget build(BuildContext context) => const Center(child: Text('Your messages and notifications will appear here'));
+}
 class LivePage extends StatefulWidget {
   const LivePage({super.key});
   @override
@@ -491,29 +497,52 @@ class _LiveRoomPageState extends State<LiveRoomPage> {
   );
 }
 
-class ForYouPage extends StatelessWidget {
+class ForYouPage extends StatefulWidget {
   const ForYouPage({super.key});
   @override
-  Widget build(BuildContext context) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-    stream: FirebaseFirestore.instance.collection('Videos').where('status', isEqualTo: 'published')
-      .orderBy('createdAt', descending: true).limit(50).snapshots(),
-    builder: (context, snapshot) {
-      if (snapshot.hasError) return const Center(child: Text('Videos could not load. Check Firestore rules.'));
-      if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-      final videos = snapshot.data!.docs;
-      if (videos.isEmpty) return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Icon(Icons.video_library, color: gold, size: 64),
-        const SizedBox(height: 12), const Text('Your For You feed is waiting'),
-        const SizedBox(height: 12), FilledButton.icon(
-          onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const UploadVideoPage())),
-          icon: const Icon(Icons.upload), label: const Text('UPLOAD FIRST VIDEO')),
-      ]));
-      return ListView.builder(itemCount: videos.length, itemBuilder: (context, index) =>
-        VideoFeedCard(videoId: videos[index].id, data: videos[index].data()));
-    },
+  State<ForYouPage> createState() => _ForYouPageState();
+}
+class _ForYouPageState extends State<ForYouPage> {
+  String tab = 'For You';
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.black,
+    body: SafeArea(child: Column(children: [
+      Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 4), child: Row(children: [
+        const SizedBox(width: 4),
+        for (final item in ['STEM', 'Community', 'Following', 'For You'])
+          Expanded(child: GestureDetector(onTap: () => setState(() => tab = item),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(item, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 15, fontWeight: tab == item ? FontWeight.bold : FontWeight.w500,
+                  color: tab == item ? Colors.white : Colors.white70)),
+              const SizedBox(height: 8),
+              Container(height: 3, width: tab == item ? 28 : 0, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(3))),
+            ]))),
+        IconButton(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DiscoverPage())),
+          icon: const Icon(Icons.search, color: Colors.white, size: 30)),
+      ])),
+      Expanded(child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: FirebaseFirestore.instance.collection('Videos').where('status', isEqualTo: 'published')
+          .orderBy('createdAt', descending: true).limit(50).snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) return const Center(child: Text('Videos could not load. Check Firestore rules.'));
+          if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+          final videos = snapshot.data!.docs;
+          if (videos.isEmpty) return Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.video_library, color: gold, size: 64),
+            const SizedBox(height: 12), const Text('Your For You feed is waiting'),
+            const SizedBox(height: 12), FilledButton.icon(
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const UploadVideoPage())),
+              icon: const Icon(Icons.upload), label: const Text('UPLOAD FIRST VIDEO')),
+          ]));
+          return PageView.builder(scrollDirection: Axis.vertical, itemCount: videos.length,
+            itemBuilder: (context, index) => VideoFeedCard(videoId: videos[index].id, data: videos[index].data()));
+        },
+      )),
+    ])),
   );
 }
-
 class UploadVideoPage extends StatefulWidget {
   const UploadVideoPage({super.key});
   @override
@@ -1188,63 +1217,45 @@ class _VideoFeedCardState extends State<VideoFeedCard> {
     final c = controller;
     final creatorId = (widget.data['uid'] ?? '').toString();
     final isOwnVideo = currentUser?.uid == creatorId;
-    return Card(color: const Color(0xFF171717), clipBehavior: Clip.antiAlias,
-      margin: const EdgeInsets.fromLTRB(12, 8, 12, 16),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        AspectRatio(aspectRatio: 9 / 14, child: Container(color: black, child: failed
-          ? const Center(child: Icon(Icons.broken_image, color: gold, size: 48))
-          : c == null || !c.value.isInitialized ? const Center(child: CircularProgressIndicator())
-          : GestureDetector(onTap: () { setState(() { c.value.isPlaying ? c.pause() : c.play(); }); },
-            child: Stack(fit: StackFit.expand, children: [
-              FittedBox(fit: BoxFit.contain, child: SizedBox(width: c.value.size.width,
-                height: c.value.size.height, child: VideoPlayer(c))),
-              if (!c.value.isPlaying) const Center(child: Icon(Icons.play_circle, size: 64, color: Colors.white70)),
-            ])))),
-        Padding(padding: const EdgeInsets.all(12), child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Expanded(child: Text((widget.data['displayName'] ?? 'Creator').toString(),
-                style: const TextStyle(color: gold, fontWeight: FontWeight.bold))),
-              if (!isOwnVideo && creatorId.isNotEmpty)
-                TextButton(onPressed: actionBusy ? null : _toggleFollow,
-                  child: Text(following ? 'FOLLOWING' : 'FOLLOW',
-                    style: const TextStyle(color: gold, fontWeight: FontWeight.bold))),
-            ]),
-            const SizedBox(height: 4), Text((widget.data['caption'] ?? '').toString()),
-            const SizedBox(height: 8), Row(children: [
-              IconButton(onPressed: actionBusy ? null : _toggleLike,
-                icon: Icon(liked ? Icons.favorite : Icons.favorite_border,
-                  color: liked ? Colors.redAccent : gold)),
-              Text((widget.data['likes'] ?? 0).toString()),
-              const SizedBox(width: 12),
-              IconButton(onPressed: _showComments,
-                icon: const Icon(Icons.mode_comment_outlined, color: gold)),
-              Text((widget.data['commentsCount'] ?? 0).toString()),
-              const Spacer(),
-              IconButton(
-                tooltip: 'Share video',
-                onPressed: () async {
-                  final url = (widget.data['videoUrl'] ?? '').toString();
-                  final caption = (widget.data['caption'] ?? '').toString();
-                  if (url.isEmpty) return;
-                  try {
-                    await Share.share(
-                      caption.isEmpty ? 'Watch this video on TikTok Live: $url' : '$caption\n$url',
-                      subject: 'Watch on TikTok Live',
-                    );
-                  } catch (_) {
-                    if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Could not open the share menu.')));
-                  }
-                },
-                icon: const Icon(Icons.share_outlined, color: gold),
-              ),
-            ]),
-          ])),
-      ]),
-    );
+    final caption = (widget.data['caption'] ?? '').toString();
+    final height = MediaQuery.of(context).size.height;
+    return SizedBox(height: height, child: Stack(fit: StackFit.expand, children: [
+      Container(color: Colors.black, child: failed
+        ? const Center(child: Icon(Icons.broken_image, color: gold, size: 48))
+        : c == null || !c.value.isInitialized ? const Center(child: CircularProgressIndicator())
+        : GestureDetector(onTap: () { setState(() { c.value.isPlaying ? c.pause() : c.play(); }); },
+          child: Stack(fit: StackFit.expand, children: [
+            FittedBox(fit: BoxFit.cover, child: SizedBox(width: c.value.size.width, height: c.value.size.height, child: VideoPlayer(c))),
+            if (!c.value.isPlaying) const Center(child: Icon(Icons.play_circle, size: 64, color: Colors.white70)),
+          ]))),
+      Positioned(right: 10, bottom: 115, child: Column(children: [
+        GestureDetector(onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProfilePage())),
+          child: const CircleAvatar(radius: 25, backgroundColor: Colors.white, child: Icon(Icons.person, color: Colors.black, size: 30))),
+        if (!isOwnVideo && creatorId.isNotEmpty) IconButton(onPressed: actionBusy ? null : _toggleFollow,
+          icon: Icon(following ? Icons.check_circle : Icons.add_circle, color: Colors.pinkAccent, size: 32)),
+        const SizedBox(height: 8),
+        IconButton(onPressed: actionBusy ? null : _toggleLike,
+          icon: Icon(liked ? Icons.favorite : Icons.favorite, color: liked ? Colors.red : Colors.white, size: 34)),
+        Text((widget.data['likes'] ?? 0).toString(), style: const TextStyle(color: Colors.white)),
+        const SizedBox(height: 10),
+        IconButton(onPressed: _showComments, icon: const Icon(Icons.comment, color: Colors.white, size: 32)),
+        Text((widget.data['commentsCount'] ?? 0).toString(), style: const TextStyle(color: Colors.white)),
+        const SizedBox(height: 10),
+        const Icon(Icons.bookmark, color: Colors.white, size: 30),
+        const SizedBox(height: 14),
+        IconButton(onPressed: () async {
+          final url = (widget.data['videoUrl'] ?? '').toString();
+          if (url.isNotEmpty) await Share.share(caption.isEmpty ? url : '$caption\n$url');
+        }, icon: const Icon(Icons.share, color: Colors.white, size: 32)),
+      ])),
+      Positioned(left: 16, right: 82, bottom: 26, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text((widget.data['displayName'] ?? 'Creator').toString(), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+        if (caption.isNotEmpty) Text(caption, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white)),
+        const SizedBox(height: 8),
+        const Row(children: [Icon(Icons.music_note, color: Colors.white, size: 15), SizedBox(width: 5), Text('Original sound', style: TextStyle(color: Colors.white, fontSize: 12))]),
+      ])),
+    ]));
   }
-}
 class DiscoverPage extends StatefulWidget {
   const DiscoverPage({super.key});
   @override
