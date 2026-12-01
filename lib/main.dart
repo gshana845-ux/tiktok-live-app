@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_facebook_auth/flutter_facebook_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:intl_phone_field/intl_phone_field.dart';
+import 'package:intl_phone_field/countries.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:crypto/crypto.dart';
@@ -112,6 +113,66 @@ class _AuthPageState extends State<AuthPage> {
   String message = '';
   String? completePhoneNumber;
   String selectedCountryName = 'Pakistan';
+  String selectedCountryIsoCode = 'PK';
+  String selectedCallingCode = '+92';
+
+  Future<void> chooseSignupCountry() async {
+    String search = '';
+    final selected = await showModalBottomSheet<Country>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF171717),
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          final matches = countries.where((country) {
+            final q = search.trim().toLowerCase();
+            return q.isEmpty || country.name.toLowerCase().contains(q) ||
+                country.code.toLowerCase().contains(q) || country.dialCode.contains(q);
+          }).toList();
+          return SafeArea(
+            child: SizedBox(
+              height: MediaQuery.of(sheetContext).size.height * 0.78,
+              child: Column(children: [
+                const Padding(padding: EdgeInsets.all(16), child: Text('Select country or region',
+                  style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold))),
+                Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: TextField(
+                  autofocus: true,
+                  style: const TextStyle(color: Colors.white),
+                  decoration: const InputDecoration(
+                    hintText: 'Search country or calling code',
+                    prefixIcon: Icon(Icons.search, color: gold),
+                    enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: Colors.white24)),
+                    focusedBorder: OutlineInputBorder(borderSide: BorderSide(color: gold)),
+                  ),
+                  onChanged: (value) => setSheetState(() => search = value),
+                )),
+                const SizedBox(height: 8),
+                Expanded(child: ListView.builder(
+                  itemCount: matches.length,
+                  itemBuilder: (context, index) {
+                    final country = matches[index];
+                    return ListTile(
+                      title: Text(country.name, style: const TextStyle(color: Colors.white)),
+                      subtitle: Text(country.code, style: const TextStyle(color: Colors.white54)),
+                      trailing: Text('+${country.dialCode}', style: const TextStyle(color: gold)),
+                      onTap: () => Navigator.of(sheetContext).pop(country),
+                    );
+                  },
+                )),
+              ]),
+            ),
+          );
+        },
+      ),
+    );
+    if (selected != null && mounted) {
+      setState(() {
+        selectedCountryName = selected.name;
+        selectedCountryIsoCode = selected.code;
+        selectedCallingCode = '+${selected.dialCode}';
+      });
+    }
+  }
 
   Future<void> googleAuth() async {
     setState(() { busy = true; message = ''; });
@@ -242,6 +303,9 @@ class _AuthPageState extends State<AuthPage> {
         try {
           await FirebaseFirestore.instance.collection('Users').doc(user.uid).set({
             'uid': user.uid, 'email': user.email, 'displayName': user.displayName,
+            'country': createAccount ? selectedCountryName : null,
+            'countryCode': createAccount ? selectedCountryIsoCode : null,
+            'callingCode': createAccount ? selectedCallingCode : null,
             'createdAt': FieldValue.serverTimestamp(),
           }, SetOptions(merge: true));
         } catch (profileError) {
@@ -421,7 +485,11 @@ class _AuthPageState extends State<AuthPage> {
                   enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white24)),
                   focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white)),
                 ), onChanged: (value) => completePhoneNumber = value.completeNumber,
-                onCountryChanged: (country) => setState(() => selectedCountryName = country.name),
+                onCountryChanged: (country) => setState(() {
+                  selectedCountryName = country.name;
+                  selectedCountryIsoCode = country.code;
+                  selectedCallingCode = '+${country.dialCode}';
+                }),
               ),
               if (verificationId != null) ...[
                 const SizedBox(height: 16),
@@ -473,8 +541,18 @@ class _AuthPageState extends State<AuthPage> {
                 style: TextStyle(color: Colors.white70))),
             const SizedBox(height: 30),
             if (createAccount) ...[
-              Text('By continuing with an account located in $selectedCountryName, you agree to our',
-                textAlign: TextAlign.center, style: const TextStyle(color: Colors.white38, fontSize: 12, height: 1.5)),
+              Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                const Text('By continuing with an account located in ',
+                  textAlign: TextAlign.center, style: TextStyle(color: Colors.white38, fontSize: 12, height: 1.5)),
+                TextButton(
+                  onPressed: busy ? null : chooseSignupCountry,
+                  style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 3), minimumSize: Size.zero, tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                  child: Text('$selectedCountryName  ▾',
+                    style: const TextStyle(color: gold, fontSize: 12, decoration: TextDecoration.underline)),
+                ),
+                const Text(' you agree to our',
+                  textAlign: TextAlign.center, style: TextStyle(color: Colors.white38, fontSize: 12, height: 1.5)),
+              ]),
               Wrap(alignment: WrapAlignment.center, crossAxisAlignment: WrapCrossAlignment.center, children: [
                 TextButton(onPressed: () => _showLegalInfo('Terms of Service',
                   'By creating an account, you agree to use TikTok Live respectfully and lawfully. You are responsible for your account and the content you share. Do not post harmful, abusive, illegal, or infringing content. We may restrict accounts that violate these terms.'),
