@@ -96,6 +96,7 @@ class AuthPage extends StatefulWidget {
 }
 
 class _AuthPageState extends State<AuthPage> {
+  final name = TextEditingController();
   final email = TextEditingController();
   final password = TextEditingController();
   final phone = TextEditingController();
@@ -105,7 +106,7 @@ class _AuthPageState extends State<AuthPage> {
   void initState() {
     super.initState();
     createAccount = widget.initialCreateAccount;
-    phoneMode = widget.initialCreateAccount;
+    phoneMode = false;
   }
   String? verificationId;
   String message = '';
@@ -212,6 +213,10 @@ class _AuthPageState extends State<AuthPage> {
 
   Future<void> emailAuth() async {
     final emailValue = email.text.trim();
+    if (createAccount && name.text.trim().isEmpty) {
+      setState(() => message = 'Please enter your name.');
+      return;
+    }
     if (emailValue.isEmpty || !emailValue.contains('@')) {
       setState(() => message = 'Please enter a valid email address.');
       return;
@@ -228,11 +233,15 @@ class _AuthPageState extends State<AuthPage> {
         : await auth.signInWithEmailAndPassword(email: email.text.trim(), password: password.text);
       final user = result.user;
       if (user != null) {
+        if (createAccount) {
+          await user.updateDisplayName(name.text.trim());
+          await user.reload();
+        }
         // Authentication must not be reported as failed just because the
         // optional Firestore profile write is blocked by security rules.
         try {
           await FirebaseFirestore.instance.collection('Users').doc(user.uid).set({
-            'uid': user.uid, 'email': user.email,
+            'uid': user.uid, 'email': user.email, 'displayName': user.displayName,
             'createdAt': FieldValue.serverTimestamp(),
           }, SetOptions(merge: true));
         } catch (profileError) {
@@ -330,7 +339,7 @@ class _AuthPageState extends State<AuthPage> {
 
   @override
   void dispose() {
-    email.dispose(); password.dispose(); phone.dispose(); otp.dispose();
+    name.dispose(); email.dispose(); password.dispose(); phone.dispose(); otp.dispose();
     super.dispose();
   }
 
@@ -362,6 +371,15 @@ class _AuthPageState extends State<AuthPage> {
                   style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w600))),
             if (!createAccount) const SizedBox(height: 24),
             if (!phoneMode) ...[
+              if (createAccount) ...[
+                TextField(controller: name, textCapitalization: TextCapitalization.words,
+                  style: const TextStyle(color: Colors.white),
+                  decoration: const InputDecoration(hintText: 'Full name',
+                    hintStyle: TextStyle(color: Colors.white60), prefixIcon: Icon(Icons.person_outline, color: Colors.white70),
+                    enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white24)),
+                    focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white)))),
+                const SizedBox(height: 18),
+              ],
               TextField(controller: email, keyboardType: TextInputType.emailAddress,
                 style: const TextStyle(color: Colors.white),
                 decoration: const InputDecoration(hintText: 'Email address',
