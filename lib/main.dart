@@ -303,9 +303,9 @@ class _AuthPageState extends State<AuthPage> {
         try {
           await FirebaseFirestore.instance.collection('Users').doc(user.uid).set({
             'uid': user.uid, 'email': user.email, 'displayName': user.displayName,
-            'country': createAccount ? selectedCountryName : null,
-            'countryCode': createAccount ? selectedCountryIsoCode : null,
-            'callingCode': createAccount ? selectedCallingCode : null,
+            if (createAccount) 'country': selectedCountryName,
+            if (createAccount) 'countryCode': selectedCountryIsoCode,
+            if (createAccount) 'callingCode': selectedCallingCode,
             'createdAt': FieldValue.serverTimestamp(),
           }, SetOptions(merge: true));
         } catch (profileError) {
