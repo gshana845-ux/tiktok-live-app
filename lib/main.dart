@@ -1071,6 +1071,37 @@ class _UploadVideoPageState extends State<UploadVideoPage> {
     }
   }
 
+  Future<void> saveDraft() async {
+    final user = FirebaseAuth.instance.currentUser;
+    final file = selectedVideo;
+    if (user == null || file == null || uploading) return;
+    setState(() { uploading = true; progress = 0; error = null; });
+    try {
+      final id = FirebaseFirestore.instance.collection('Videos').doc().id;
+      final ref = FirebaseStorage.instance.ref().child('videos/' + user.uid + '/' + id + '.mp4');
+      final task = ref.putFile(File(file.path), SettableMetadata(contentType: 'video/mp4'));
+      task.snapshotEvents.listen((snap) {
+        if (mounted && snap.totalBytes > 0) setState(() => progress = snap.bytesTransferred / snap.totalBytes);
+      });
+      final result = await task;
+      final url = await result.ref.getDownloadURL();
+      await FirebaseFirestore.instance.collection('Videos').doc(id).set({
+        'videoUrl': url, 'caption': caption.text.trim(), 'uid': user.uid,
+        'displayName': user.displayName ?? user.email ?? user.phoneNumber ?? 'Creator',
+        'status': 'draft', 'likes': 0, 'commentsCount': 0,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Draft saved')));
+        Navigator.of(context).pop();
+      }
+    } catch (e) {
+      if (mounted) setState(() => error = 'Draft could not be saved. Check Firebase Storage rules.');
+    } finally {
+      if (mounted) setState(() => uploading = false);
+    }
+  }
+
   Future<void> upload() async {
     final user = FirebaseAuth.instance.currentUser;
     final file = selectedVideo;
@@ -1133,6 +1164,9 @@ class _UploadVideoPageState extends State<UploadVideoPage> {
       ],
       if (error != null) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(error!, style: const TextStyle(color: Colors.redAccent))),
       const SizedBox(height: 10),
+      OutlinedButton.icon(onPressed: uploading || selectedVideo == null ? null : saveDraft,
+        icon: const Icon(Icons.save_outlined), label: const Text('SAVE TO DRAFTS')),
+      const SizedBox(height: 8),
       FilledButton.icon(onPressed: uploading || selectedVideo == null ? null : upload,
         icon: const Icon(Icons.cloud_upload), label: Text(uploading ? 'UPLOADING...' : 'PUBLISH VIDEO')),
       const SizedBox(height: 12),
@@ -1285,7 +1319,7 @@ class _VideoTrimEditorPageState extends State<VideoTrimEditorPage> {
       final effect = chosenEffect;
       final overlayText = overlayController.text.trim();
       final hasMusic = musicPath != null;
-      if (effect == null && overlayText.isEmpty && !hasMusic && originalVolume == 1.0) {
+      if (effect == null && overlayText.isEmpty && !hasMusic && originalVolume == 1.0 && selectedFilter == 'none' && playbackSpeed == 1.0) {
         await trimmer.saveTrimmedVideo(
           startValue: startValue,
           endValue: endValue,
