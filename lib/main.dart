@@ -1029,12 +1029,23 @@ class DraftsPage extends StatelessWidget {
 }
 
 class UploadVideoPage extends StatefulWidget {
-  const UploadVideoPage({super.key});
+  final ImageSource initialSource;
+  const UploadVideoPage({super.key, this.initialSource = ImageSource.gallery});
   @override
   State<UploadVideoPage> createState() => _UploadVideoPageState();
 }
 class _UploadVideoPageState extends State<UploadVideoPage> {
   final picker = ImagePicker();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initialSource == ImageSource.camera) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) chooseVideo(ImageSource.camera);
+      });
+    }
+  }
   final caption = TextEditingController();
   XFile? selectedVideo;
   bool uploading = false;
