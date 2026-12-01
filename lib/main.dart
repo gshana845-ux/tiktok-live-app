@@ -1048,13 +1048,14 @@ class _UploadVideoPageState extends State<UploadVideoPage> {
   }
   final caption = TextEditingController();
   XFile? selectedVideo;
+  Duration cameraDuration = const Duration(seconds: 15);
   bool uploading = false;
   double progress = 0;
   String? error;
 
   Future<void> chooseVideo(ImageSource source) async {
     try {
-      final file = await picker.pickVideo(source: source, maxDuration: const Duration(minutes: 3));
+      final file = await picker.pickVideo(source: source, maxDuration: source == ImageSource.camera ? cameraDuration : const Duration(minutes: 10));
       if (file == null || !mounted) return;
       await openEditor(file.path);
     } catch (e) {
@@ -1143,6 +1144,18 @@ class _UploadVideoPageState extends State<UploadVideoPage> {
         ])) : Center(child: Text('Edited video: ' + selectedVideo!.name, textAlign: TextAlign.center)),
       ),
       const SizedBox(height: 14),
+      const Align(alignment: Alignment.centerLeft, child: Text('CAMERA LENGTH', style: TextStyle(color: gold, fontWeight: FontWeight.bold))),
+      const SizedBox(height: 8),
+      Wrap(spacing: 8, children: [
+        for (final option in [const Duration(seconds: 15), const Duration(seconds: 60), const Duration(minutes: 10)])
+          ChoiceChip(
+            label: Text(option.inMinutes == 10 ? '10m' : option.inSeconds == 60 ? '60s' : '15s'),
+            selected: cameraDuration == option,
+            selectedColor: gold,
+            onSelected: uploading ? null : (_) => setState(() => cameraDuration = option),
+          ),
+      ]),
+      const SizedBox(height: 12),
       Row(children: [
         Expanded(child: OutlinedButton.icon(onPressed: uploading ? null : () => chooseVideo(ImageSource.gallery),
           icon: const Icon(Icons.photo_library), label: const Text('GALLERY'))),
