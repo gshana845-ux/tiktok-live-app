@@ -2014,6 +2014,62 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
+  Future<void> showAccountInformation() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+    Map<String, dynamic> profile = {};
+    try {
+      profile = (await userDoc?.get())?.data() ?? {};
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not load account information.')),
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
+    final created = user.metadata.creationTime;
+    final createdText = created == null
+        ? 'Not available'
+        : '${created.day.toString().padLeft(2, '0')}-${created.month.toString().padLeft(2, '0')}-${created.year}';
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFF171717),
+        title: const Text('ACCOUNT INFORMATION'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _accountInfoRow('Name', user.displayName ?? 'Not set'),
+            _accountInfoRow('Email', user.email ?? 'Not linked'),
+            _accountInfoRow('Phone', user.phoneNumber ?? 'Not linked'),
+            _accountInfoRow('Country', (profile['country'] ?? 'Not set').toString()),
+            _accountInfoRow('Member since', createdText),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('CLOSE'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _accountInfoRow(String label, String value) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 5),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(width: 105, child: Text(label, style: const TextStyle(color: Colors.white54))),
+        Expanded(child: Text(value, style: const TextStyle(color: Colors.white))),
+      ],
+    ),
+  );
+
   Widget settingTile({required IconData icon, required String title, required String subtitle, required String keyName, required bool value}) {
     return SwitchListTile(
       secondary: Icon(icon, color: gold),
@@ -2032,7 +2088,7 @@ class _SettingsPageState extends State<SettingsPage> {
       ? const Center(child: CircularProgressIndicator())
       : ListView(padding: const EdgeInsets.symmetric(vertical: 8), children: [
           const ListTile(title: Text('ACCOUNT', style: TextStyle(color: gold, fontWeight: FontWeight.bold))),
-          ListTile(leading: const Icon(Icons.person_outline), title: const Text('Account information'), subtitle: Text(FirebaseAuth.instance.currentUser?.email ?? FirebaseAuth.instance.currentUser?.phoneNumber ?? 'Signed-in account')),
+          ListTile(leading: const Icon(Icons.person_outline), title: const Text('Account information'), subtitle: Text(FirebaseAuth.instance.currentUser?.email ?? FirebaseAuth.instance.currentUser?.phoneNumber ?? 'Signed-in account'), trailing: const Icon(Icons.chevron_right), onTap: showAccountInformation),
           const Divider(),
           const ListTile(title: Text('PRIVACY', style: TextStyle(color: gold, fontWeight: FontWeight.bold))),
           settingTile(icon: Icons.lock_outline, title: 'Private account', subtitle: 'Save your preference for a private profile', keyName: 'privateAccount', value: privateAccount),
