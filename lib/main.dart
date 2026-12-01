@@ -627,7 +627,7 @@ class _HomePageState extends State<HomePage> {
               if (FirebaseAuth.instance.currentUser == null) return;
             }
             if (!mounted) return;
-            await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const UploadVideoPage()));
+            await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CreateHubPage()));
             return;
           }
           if (mounted) setState(() => selected = i);
@@ -864,6 +864,170 @@ class _ForYouPageState extends State<ForYouPage> {
     ])),
   );
 }
+
+
+class CreateHubPage extends StatelessWidget {
+  const CreateHubPage({super.key});
+
+  void _openUpload(BuildContext context, {ImageSource source = ImageSource.gallery}) {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => UploadVideoPage(initialSource: source),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.black,
+    body: SafeArea(child: ListView(
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
+      children: [
+        Row(children: [
+          IconButton(onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.close, color: Colors.white70, size: 30)),
+          const Spacer(),
+          const Text('CREATE', style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+          const Spacer(),
+          const SizedBox(width: 48),
+        ]),
+        const SizedBox(height: 22),
+        Row(children: [
+          Expanded(child: _CreateActionCard(
+            icon: Icons.add, title: 'New video', subtitle: 'Upload from gallery',
+            onTap: () => _openUpload(context),
+          )),
+          const SizedBox(width: 12),
+          Expanded(child: _CreateActionCard(
+            icon: Icons.camera_alt_outlined, title: 'Camera', subtitle: 'Record a video',
+            onTap: () => _openUpload(context, source: ImageSource.camera),
+          )),
+        ]),
+        const SizedBox(height: 14),
+        _CreateActionCard(
+          icon: Icons.folder_open_outlined, title: 'Drafts',
+          subtitle: 'Your saved drafts will appear here',
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DraftsPage())),
+        ),
+        const SizedBox(height: 28),
+        const Text('CREATE TOOLS', style: TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 14),
+        Wrap(spacing: 10, runSpacing: 10, children: [
+          _CreateToolChip(icon: Icons.content_cut, label: 'Trim & edit'),
+          _CreateToolChip(icon: Icons.color_lens_outlined, label: 'Filters'),
+          _CreateToolChip(icon: Icons.music_note, label: 'Add sound'),
+          _CreateToolChip(icon: Icons.text_fields, label: 'Text overlay'),
+          _CreateToolChip(icon: Icons.speed, label: 'Speed'),
+        ]),
+        const SizedBox(height: 28),
+        const Text('Templates', style: TextStyle(color: Colors.white, fontSize: 23, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        const Text('Choose a video first to open the editor and apply effects.',
+          style: TextStyle(color: Colors.white60)),
+        const SizedBox(height: 14),
+        SizedBox(height: 150, child: Row(children: [
+          Expanded(child: _TemplateTile(title: 'Classic', subtitle: 'Clean look', icon: Icons.movie_creation_outlined)),
+          const SizedBox(width: 10),
+          Expanded(child: _TemplateTile(title: 'Vintage', subtitle: 'Warm tones', icon: Icons.photo_filter_outlined)),
+          const SizedBox(width: 10),
+          Expanded(child: _TemplateTile(title: 'Vivid', subtitle: 'Bright colors', icon: Icons.auto_awesome)),
+        ])),
+        const SizedBox(height: 22),
+        SizedBox(height: 52, child: FilledButton.icon(
+          onPressed: () => _openUpload(context),
+          icon: const Icon(Icons.video_library_outlined),
+          label: const Text('SELECT VIDEO'),
+          style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFE2C55), foregroundColor: Colors.white),
+        )),
+      ],
+    )),
+  );
+}
+
+class _CreateActionCard extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  const _CreateActionCard({required this.icon, required this.title, required this.subtitle, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: const Color(0xFF202020),
+    borderRadius: BorderRadius.circular(16),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: onTap,
+      child: Padding(padding: const EdgeInsets.all(18), child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: Colors.white, size: 30),
+          const SizedBox(height: 18),
+          Text(title, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 4),
+          Text(subtitle, style: const TextStyle(color: Colors.white60, fontSize: 12)),
+        ],
+      )),
+    ),
+  );
+}
+
+class _CreateToolChip extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  const _CreateToolChip({required this.icon, required this.label});
+  @override
+  Widget build(BuildContext context) => Chip(
+    avatar: Icon(icon, color: gold, size: 18),
+    label: Text(label, style: const TextStyle(color: Colors.white)),
+    backgroundColor: const Color(0xFF202020),
+    side: BorderSide.none,
+  );
+}
+
+class _TemplateTile extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  const _TemplateTile({required this.title, required this.subtitle, required this.icon});
+  @override
+  Widget build(BuildContext context) => Container(
+    decoration: BoxDecoration(color: const Color(0xFF202020), borderRadius: BorderRadius.circular(14)),
+    padding: const EdgeInsets.all(12),
+    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+      Icon(icon, color: gold, size: 32),
+      const SizedBox(height: 10),
+      Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+      Text(subtitle, style: const TextStyle(color: Colors.white54, fontSize: 11)),
+    ]),
+  );
+}
+
+class DraftsPage extends StatelessWidget {
+  const DraftsPage({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return const Scaffold(body: Center(child: Text('Sign in to view drafts')));
+    return Scaffold(
+      appBar: AppBar(title: const Text('DRAFTS')),
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: FirebaseFirestore.instance.collection('Videos')
+          .where('uid', isEqualTo: user.uid).where('status', isEqualTo: 'draft')
+          .orderBy('createdAt', descending: true).snapshots(),
+        builder: (context, snap) {
+          if (snap.hasError) return const Center(child: Text('Drafts could not load. Check Firestore rules.'));
+          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+          if (snap.data!.docs.isEmpty) return const Center(child: Text('No drafts yet', style: TextStyle(color: Colors.white60)));
+          return ListView(children: snap.data!.docs.map((doc) => ListTile(
+            leading: const Icon(Icons.video_library_outlined, color: gold),
+            title: Text((doc.data()['caption'] ?? 'Untitled draft').toString()),
+            subtitle: const Text('Saved draft'),
+          )).toList());
+        },
+      ),
+    );
+  }
+}
+
 class UploadVideoPage extends StatefulWidget {
   const UploadVideoPage({super.key});
   @override
