@@ -197,7 +197,7 @@ class _AuthPageState extends State<AuthPage> {
           debugPrint('Google login succeeded; profile sync deferred: $profileError');
         }
       }
-      if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
+      if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
     } on FirebaseAuthException catch (e) {
       if (mounted) setState(() => message = e.message ?? e.code);
     } catch (e) {
@@ -231,7 +231,7 @@ class _AuthPageState extends State<AuthPage> {
           debugPrint('Facebook login succeeded; profile sync deferred: $profileError');
         }
       }
-      if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
+      if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
     } on FirebaseAuthException catch (e) {
       if (mounted) setState(() => message = e.message ?? e.code);
     } catch (e) {
@@ -264,7 +264,7 @@ class _AuthPageState extends State<AuthPage> {
           debugPrint('Apple login succeeded; profile sync deferred: $profileError');
         }
       }
-      if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
+      if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
     } on FirebaseAuthException catch (e) {
       if (mounted) setState(() => message = e.message ?? e.code);
     } catch (e) {
@@ -312,7 +312,7 @@ class _AuthPageState extends State<AuthPage> {
           debugPrint('TikTok Live profile sync failed: $profileError');
         }
       }
-      if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
+      if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
     } on FirebaseAuthException catch (e) {
       if (mounted) setState(() => message = e.message ?? e.code);
     } catch (e) {
@@ -355,7 +355,7 @@ class _AuthPageState extends State<AuthPage> {
         verificationCompleted: (credential) async {
           try {
             await FirebaseAuth.instance.signInWithCredential(credential);
-            if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
+            if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
           } on FirebaseAuthException catch (e) {
             if (mounted) setState(() { message = e.message ?? e.code; busy = false; });
           } catch (e) {
@@ -391,7 +391,7 @@ class _AuthPageState extends State<AuthPage> {
           debugPrint('Phone login succeeded; profile sync deferred: $profileError');
         }
       }
-      if (mounted && Navigator.of(context).canPop()) Navigator.of(context).pop();
+      if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
     } on FirebaseAuthException catch (e) {
       if (mounted) setState(() => message = e.message ?? e.code);
     } catch (e) {
