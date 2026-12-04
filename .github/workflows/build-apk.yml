@@ -205,11 +205,12 @@ jobs:
               raise SystemExit("Android app Gradle file not found")
           content = app.read_text()
           dependency = '    implementation("androidx.concurrent:concurrent-futures:1.2.0")'
+          nl = chr(10)
           if "androidx.concurrent:concurrent-futures" not in content:
               if "dependencies {" in content:
-                  content = content.replace("dependencies {", "dependencies {\\n" + dependency, 1)
+                  content = content.replace("dependencies {", "dependencies {" + nl + dependency, 1)
               else:
-                  content += "\\ndependencies {\\n" + dependency + "\\n}\\n"
+                  content += nl + "dependencies {" + nl + dependency + nl + "}" + nl
               app.write_text(content)
           print("Added CameraX compile-time dependency workaround.")
           PY
