@@ -196,23 +196,25 @@ jobs:
       - name: Install packages
         run: flutter pub get
 
-      - name: Work around CameraX Java compile dependency
+      - name: Add CameraX transitive compile dependency to camera plugin
         run: |
           python3 - <<'PY'
+          import json
           from pathlib import Path
-          app = next((p for p in [Path("android/app/build.gradle.kts"), Path("android/app/build.gradle")] if p.exists()), None)
-          if app is None:
-              raise SystemExit("Android app Gradle file not found")
-          content = app.read_text()
-          dependency = '    implementation("androidx.concurrent:concurrent-futures:1.2.0")'
-          nl = chr(10)
+          config = json.loads(Path(".dart_tool/package_config.json").read_text())
+          package = next(p for p in config["packages"] if p["name"] == "camera_android_camerax")
+          root = (Path(".dart_tool") / package["rootUri"]).resolve()
+          gradle = next((p for p in [root / "android/build.gradle", root / "android/build.gradle.kts"] if p.exists()), None)
+          if gradle is None:
+              raise SystemExit("camera_android_camerax Gradle file not found")
+          content = gradle.read_text()
+          dependency = '    implementation "androidx.concurrent:concurrent-futures:1.2.0"'
           if "androidx.concurrent:concurrent-futures" not in content:
-              if "dependencies {" in content:
-                  content = content.replace("dependencies {", "dependencies {" + nl + dependency, 1)
-              else:
-                  content += nl + "dependencies {" + nl + dependency + nl + "}" + nl
-              app.write_text(content)
-          print("Added CameraX compile-time dependency workaround.")
+              if "dependencies {" not in content:
+                  raise SystemExit("CameraX plugin dependencies block not found")
+              content = content.replace("dependencies {", "dependencies {\\n" + dependency, 1)
+              gradle.write_text(content)
+          print("Added concurrent-futures to camera_android_camerax compile classpath.")
           PY
 
       - name: Export Android signing SHA fingerprints
