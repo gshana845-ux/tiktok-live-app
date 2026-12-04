@@ -1034,45 +1034,111 @@ class UploadVideoPage extends StatefulWidget {
   @override
   State<UploadVideoPage> createState() => _UploadVideoPageState();
 }
-class _UploadVideoPageState extends State<UploadVideoPage> {
-  final picker = ImagePicker();
 
-  @override
-  void initState() {
-    super.initState();
-    if (widget.initialSource == ImageSource.camera) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) chooseVideo(ImageSource.camera);
-      });
-    }
-  }
+class _UploadVideoPageState extends State<UploadVideoPage> with WidgetsBindingObserver {
+  final picker = ImagePicker();
   final caption = TextEditingController();
+  CameraController? camera;
+  List<CameraDescription> cameras = [];
   XFile? selectedVideo;
   Duration cameraDuration = const Duration(seconds: 15);
-  bool uploading = false;
+  bool recording = false, flashOn = false, front = false, uploading = false;
   double progress = 0;
   String? error;
+  String mode = 'VIDEO', selectedLook = 'Original', ratio = '9:16';
+  int timerSeconds = 0;
 
-  Future<void> chooseVideo(ImageSource source) async {
+  @override
+  void initState() { super.initState(); WidgetsBinding.instance.addObserver(this); _initCamera(); }
+
+  Future<void> _initCamera() async {
     try {
-      final file = await picker.pickVideo(source: source, maxDuration: source == ImageSource.camera ? cameraDuration : const Duration(minutes: 10));
-      if (file == null || !mounted) return;
-      await openEditor(file.path);
-    } catch (e) {
-      if (mounted) setState(() => error = 'Could not open video. Please check permission and try again.');
+      cameras = await availableCameras();
+      if (cameras.isEmpty) throw Exception('No camera');
+      final desc = cameras.firstWhere((x) => x.lensDirection == (front ? CameraLensDirection.front : CameraLensDirection.back), orElse: () => cameras.first);
+      final old = camera;
+      final next = CameraController(desc, ResolutionPreset.high, enableAudio: true);
+      camera = next;
+      await old?.dispose();
+      await next.initialize();
+      if (mounted) setState(() {});
+    } catch (_) {
+      if (mounted) setState(() => error = 'Camera permission not available. You can still select a video from Gallery.');
     }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive) { camera?.dispose(); camera = null; }
+    if (state == AppLifecycleState.resumed) _initCamera();
+  }
+
+  Future<void> _switchCamera() async {
+    if (recording || cameras.length < 2) return;
+    setState(() => front = !front);
+    await _initCamera();
+  }
+
+  Future<void> _flash() async {
+    final c = camera;
+    if (c == null || !c.value.isInitialized || recording) return;
+    flashOn = !flashOn;
+    await c.setFlashMode(flashOn ? FlashMode.torch : FlashMode.off);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _record() async {
+    final c = camera;
+    if (c == null || !c.value.isInitialized || uploading) return;
+    try {
+      if (!recording) {
+        if (timerSeconds > 0) await Future.delayed(Duration(seconds: timerSeconds));
+        await c.startVideoRecording();
+        if (mounted) setState(() => recording = true);
+      } else {
+        final file = await c.stopVideoRecording();
+        if (mounted) setState(() => recording = false);
+        await openEditor(file.path);
+      }
+    } catch (_) {
+      if (mounted) setState(() { recording = false; error = 'Recording failed. Check camera and microphone permission.'; });
+    }
+  }
+
+  Future<void> _photo() async {
+    final c = camera;
+    if (c == null || !c.value.isInitialized) return;
+    try {
+      await c.takePicture();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Photo captured')));
+    } catch (_) { if (mounted) setState(() => error = 'Could not take photo.'); }
+  }
+
+  Future<void> _gallery() async {
+    try {
+      final file = await picker.pickVideo(source: ImageSource.gallery, maxDuration: const Duration(minutes: 10));
+      if (file != null && mounted) await openEditor(file.path);
+    } catch (_) { if (mounted) setState(() => error = 'Could not open Gallery. Check permissions.'); }
+  }
+
+  Future<void> _choice(String title, List<String> options, String current, ValueChanged<String> change) async {
+    final picked = await showModalBottomSheet<String>(context: context, backgroundColor: const Color(0xFF1B1B1B),
+      builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Padding(padding: const EdgeInsets.all(16), child: Text(title, style: const TextStyle(color: gold, fontSize: 18, fontWeight: FontWeight.bold))),
+        ...options.map((v) => ListTile(title: Text(v), trailing: v == current ? const Icon(Icons.check, color: gold) : null, onTap: () => Navigator.pop(ctx, v))),
+      ])));
+    if (picked != null && mounted) setState(() => change(picked));
   }
 
   Future<void> openEditor(String path) async {
-    final editedPath = await Navigator.of(context).push<String>(
-      MaterialPageRoute(builder: (_) => VideoTrimEditorPage(videoPath: path)),
-    );
-    if (editedPath != null && mounted) {
-      setState(() { selectedVideo = XFile(editedPath); error = null; });
-    }
+    final edited = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => VideoTrimEditorPage(videoPath: path)));
+    if (edited != null && mounted) setState(() { selectedVideo = XFile(edited); error = null; });
   }
 
-  Future<void> saveDraft() async {
+  Future<void> saveDraft() async => _sendVideo(draft: true);
+  Future<void> upload() async => _sendVideo(draft: false);
+
+  Future<void> _sendVideo({required bool draft}) async {
     final user = FirebaseAuth.instance.currentUser;
     final file = selectedVideo;
     if (user == null || file == null || uploading) return;
@@ -1081,111 +1147,106 @@ class _UploadVideoPageState extends State<UploadVideoPage> {
       final id = FirebaseFirestore.instance.collection('Videos').doc().id;
       final ref = FirebaseStorage.instance.ref().child('videos/' + user.uid + '/' + id + '.mp4');
       final task = ref.putFile(File(file.path), SettableMetadata(contentType: 'video/mp4'));
-      task.snapshotEvents.listen((snap) {
-        if (mounted && snap.totalBytes > 0) setState(() => progress = snap.bytesTransferred / snap.totalBytes);
-      });
+      task.snapshotEvents.listen((snap) { if (mounted && snap.totalBytes > 0) setState(() => progress = snap.bytesTransferred / snap.totalBytes); });
       final result = await task;
       final url = await result.ref.getDownloadURL();
       await FirebaseFirestore.instance.collection('Videos').doc(id).set({
         'videoUrl': url, 'caption': caption.text.trim(), 'uid': user.uid,
         'displayName': user.displayName ?? user.email ?? user.phoneNumber ?? 'Creator',
-        'status': 'draft', 'likes': 0, 'commentsCount': 0,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Draft saved')));
-        Navigator.of(context).pop();
-      }
-    } catch (e) {
-      if (mounted) setState(() => error = 'Draft could not be saved. Check Firebase Storage rules.');
-    } finally {
-      if (mounted) setState(() => uploading = false);
-    }
-  }
-
-  Future<void> upload() async {
-    final user = FirebaseAuth.instance.currentUser;
-    final file = selectedVideo;
-    if (user == null || file == null) return;
-    setState(() { uploading = true; progress = 0; error = null; });
-    try {
-      final id = FirebaseFirestore.instance.collection('Videos').doc().id;
-      final ref = FirebaseStorage.instance.ref().child('videos/' + user.uid + '/' + id + '.mp4');
-      final task = ref.putFile(File(file.path), SettableMetadata(contentType: 'video/mp4'));
-      task.snapshotEvents.listen((snap) {
-        if (mounted && snap.totalBytes > 0) setState(() => progress = snap.bytesTransferred / snap.totalBytes);
-      });
-      final result = await task;
-      final url = await result.ref.getDownloadURL();
-      await FirebaseFirestore.instance.collection('Videos').doc(id).set({
-        'videoUrl': url, 'caption': caption.text.trim(), 'uid': user.uid,
-        'displayName': user.displayName ?? user.email ?? user.phoneNumber ?? 'Creator',
-        'status': 'published', 'likes': 0, 'commentsCount': 0,
+        'status': draft ? 'draft' : 'published', 'likes': 0, 'commentsCount': 0,
         'createdAt': FieldValue.serverTimestamp(),
       });
       if (mounted) Navigator.of(context).pop();
-    } catch (e) {
-      if (mounted) setState(() => error = 'Upload failed. Enable Firebase Storage and check Storage rules.');
-    } finally {
-      if (mounted) setState(() => uploading = false);
-    }
+    } catch (_) {
+      if (mounted) setState(() => error = 'Upload failed. Check Firebase Storage and its rules.');
+    } finally { if (mounted) setState(() => uploading = false); }
   }
 
-  @override
-  void dispose() { caption.dispose(); super.dispose(); }
+  Widget _tool(String title, IconData icon, VoidCallback action) => InkWell(onTap: action,
+    child: Padding(padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 3),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 14)),
+        const SizedBox(width: 9), Icon(icon, color: gold, size: 27),
+      ])));
+
+  Widget _mode(String label, bool active, VoidCallback action) => GestureDetector(onTap: action,
+    child: Container(margin: const EdgeInsets.symmetric(horizontal: 3), padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+      decoration: BoxDecoration(color: active ? gold : Colors.transparent, borderRadius: BorderRadius.circular(22)),
+      child: Text(label, style: TextStyle(color: active ? Colors.black : Colors.white, fontWeight: FontWeight.bold))));
+
+  Widget _look(String label, IconData icon) => GestureDetector(onTap: () => setState(() => selectedLook = label),
+    child: Column(children: [
+      Container(width: 55, height: 55, decoration: BoxDecoration(shape: BoxShape.circle, color: selectedLook == label ? gold : Colors.black54, border: Border.all(color: Colors.white70, width: 2)),
+        child: Icon(icon, color: selectedLook == label ? Colors.black : Colors.white)),
+      const SizedBox(height: 3), Text(label, style: const TextStyle(color: Colors.white, fontSize: 10)),
+    ]));
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('UPLOAD VIDEO')),
-    body: ListView(padding: const EdgeInsets.all(16), children: [
-      Container(height: 300, decoration: BoxDecoration(color: const Color(0xFF171717), borderRadius: BorderRadius.circular(16), border: Border.all(color: gold)),
-        child: selectedVideo == null ? const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(Icons.video_library, color: gold, size: 60), SizedBox(height: 10), Text('Choose a video to edit')
-        ])) : Center(child: Text('Edited video: ' + selectedVideo!.name, textAlign: TextAlign.center)),
-      ),
-      const SizedBox(height: 14),
-      const Align(alignment: Alignment.centerLeft, child: Text('CAMERA LENGTH', style: TextStyle(color: gold, fontWeight: FontWeight.bold))),
-      const SizedBox(height: 8),
-      Wrap(spacing: 8, children: [
-        for (final option in [const Duration(seconds: 15), const Duration(seconds: 60), const Duration(minutes: 10)])
-          ChoiceChip(
-            label: Text(option.inMinutes == 10 ? '10m' : option.inSeconds == 60 ? '60s' : '15s'),
-            selected: cameraDuration == option,
-            selectedColor: gold,
-            onSelected: uploading ? null : (_) => setState(() => cameraDuration = option),
-          ),
-      ]),
-      const SizedBox(height: 12),
-      Row(children: [
-        Expanded(child: OutlinedButton.icon(onPressed: uploading ? null : () => chooseVideo(ImageSource.gallery),
-          icon: const Icon(Icons.photo_library), label: const Text('GALLERY'))),
-        const SizedBox(width: 10),
-        Expanded(child: OutlinedButton.icon(onPressed: uploading ? null : () => chooseVideo(ImageSource.camera),
-          icon: const Icon(Icons.videocam), label: const Text('RECORD'))),
-      ]),
-      if (selectedVideo != null) ...[
-        const SizedBox(height: 8),
-        OutlinedButton.icon(onPressed: uploading ? null : () => openEditor(selectedVideo!.path),
-          icon: const Icon(Icons.content_cut), label: const Text('EDIT / TRIM VIDEO')),
-      ],
-      const SizedBox(height: 14),
-      TextField(controller: caption, maxLength: 2200, maxLines: 3,
-        decoration: const InputDecoration(labelText: 'Write a caption...', border: OutlineInputBorder())),
-      if (uploading) ...[
-        LinearProgressIndicator(value: progress),
-        const SizedBox(height: 8), Text('Uploading ' + (progress * 100).toStringAsFixed(0) + '%'),
-      ],
-      if (error != null) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(error!, style: const TextStyle(color: Colors.redAccent))),
-      const SizedBox(height: 10),
-      OutlinedButton.icon(onPressed: uploading || selectedVideo == null ? null : saveDraft,
-        icon: const Icon(Icons.save_outlined), label: const Text('SAVE TO DRAFTS')),
-      const SizedBox(height: 8),
-      FilledButton.icon(onPressed: uploading || selectedVideo == null ? null : upload,
-        icon: const Icon(Icons.cloud_upload), label: Text(uploading ? 'UPLOADING...' : 'PUBLISH VIDEO')),
-      const SizedBox(height: 12),
-      const Text('Trim your clip, preview it, then publish the edited MP4.', style: TextStyle(color: Colors.white60)),
-    ]),
-  );
+  void dispose() { WidgetsBinding.instance.removeObserver(this); camera?.dispose(); caption.dispose(); super.dispose(); }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = camera;
+    return Scaffold(backgroundColor: Colors.black, body: SafeArea(child: Stack(children: [
+      Positioned.fill(child: c != null && c.value.isInitialized
+        ? CameraPreview(c)
+        : Container(color: const Color(0xFF080808), child: const Center(child: Icon(Icons.camera_alt_outlined, color: Colors.white24, size: 72)))),
+      if (selectedVideo != null) Positioned(top: 75, left: 12, right: 12, child: Container(padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(color: Colors.black87, border: Border.all(color: gold), borderRadius: BorderRadius.circular(12)),
+        child: Text('Edited video: ' + selectedVideo!.name, textAlign: TextAlign.center, style: const TextStyle(color: gold)))),
+      Positioned(top: 8, left: 8, right: 8, child: Row(children: [
+        IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close, color: Colors.white, size: 30)),
+        const Spacer(),
+        Container(decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(30)),
+          child: TextButton.icon(onPressed: () => _choice('Add sound', ['Choose audio from device', 'No sound'], 'No sound', (_) {}),
+            icon: const Icon(Icons.music_note, color: gold), label: const Text('Add sound', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)))),
+        const Spacer(),
+        IconButton(onPressed: _switchCamera, icon: const Icon(Icons.flip_camera_android, color: Colors.white, size: 30)),
+      ])),
+      Positioned(top: 82, right: 10, child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        _tool(flashOn ? 'Flash on' : 'Flash off', flashOn ? Icons.flash_on : Icons.flash_off, _flash),
+        _tool('Timer', Icons.timer_outlined, () => _choice('Timer', ['Off', '3 seconds', '10 seconds'], timerSeconds == 3 ? '3 seconds' : timerSeconds == 10 ? '10 seconds' : 'Off', (v) => timerSeconds = v == '3 seconds' ? 3 : v == '10 seconds' ? 10 : 0)),
+        _tool('Layout', Icons.dashboard_outlined, () => _choice('Layout', ['Single', 'Split 2', 'Grid 3'], 'Single', (_) {})),
+        _tool('Ratio', Icons.aspect_ratio, () => _choice('Ratio', ['9:16', '1:1', '16:9'], ratio, (v) => ratio = v)),
+        _tool('Retouch', Icons.face_retouching_natural, () => ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Retouch controls will be added in the next editor update.')))),
+        _tool('Teleprompter', Icons.notes, () { final ctrl = TextEditingController(); showDialog(context: context, builder: (ctx) => AlertDialog(backgroundColor: const Color(0xFF202020), title: const Text('Teleprompter'), content: TextField(controller: ctrl, maxLines: 4, decoration: const InputDecoration(hintText: 'Write your script...')), actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Done'))])); }),
+      ])),
+      if (error != null) Positioned(bottom: 220, left: 12, right: 12, child: Text(error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.orangeAccent))),
+      Positioned(left: 6, right: 6, bottom: 100, child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          _mode('10m', cameraDuration == const Duration(minutes: 10), () => setState(() { cameraDuration = const Duration(minutes: 10); mode = 'VIDEO'; })),
+          _mode('60s', cameraDuration == const Duration(seconds: 60), () => setState(() { cameraDuration = const Duration(seconds: 60); mode = 'VIDEO'; })),
+          _mode('15s', cameraDuration == const Duration(seconds: 15), () => setState(() { cameraDuration = const Duration(seconds: 15); mode = 'VIDEO'; })),
+          _mode('PHOTO', mode == 'PHOTO', () => setState(() => mode = 'PHOTO')),
+          _mode('TEXT', mode == 'TEXT', () { final ctrl = TextEditingController(); showDialog(context: context, builder: (ctx) => AlertDialog(title: const Text('Text'), content: TextField(controller: ctrl), actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Done'))])); }),
+        ]),
+        const SizedBox(height: 16),
+        Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+          _look('Mono', Icons.filter_b_and_w),
+          _look('Warm', Icons.wb_sunny_outlined),
+          GestureDetector(onTap: mode == 'PHOTO' ? _photo : _record, child: Container(width: 82, height: 82, padding: const EdgeInsets.all(5),
+            decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 5)),
+            child: Container(decoration: BoxDecoration(shape: BoxShape.circle, color: recording ? Colors.red : gold)))),
+          _look('Vivid', Icons.auto_awesome),
+          _look('Original', Icons.circle_outlined),
+        ]),
+      ])),
+      Positioned(left: 12, right: 12, bottom: 8, child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+        IconButton(onPressed: _gallery, icon: const Icon(Icons.photo_library_outlined, color: Colors.white, size: 34)),
+        TextButton(onPressed: () => setState(() => mode = 'VIDEO'), child: const Text('CAMERA', style: TextStyle(color: gold, fontWeight: FontWeight.bold, fontSize: 17))),
+        TextButton(onPressed: _gallery, child: const Text('CREATE', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.bold, fontSize: 17))),
+      ])),
+      if (selectedVideo != null) Positioned(left: 10, right: 10, bottom: 62, child: Column(children: [
+        TextField(controller: caption, maxLength: 2200, maxLines: 2, decoration: const InputDecoration(filled: true, fillColor: Colors.black87, hintText: 'Write a caption...')),
+        if (uploading) LinearProgressIndicator(value: progress, color: gold),
+        Row(children: [
+          Expanded(child: OutlinedButton(onPressed: uploading ? null : saveDraft, child: const Text('SAVE DRAFT'))),
+          const SizedBox(width: 8),
+          Expanded(child: FilledButton(onPressed: uploading ? null : upload, style: FilledButton.styleFrom(backgroundColor: gold, foregroundColor: Colors.black), child: Text(uploading ? 'UPLOADING...' : 'PUBLISH'))),
+        ]),
+      ])),
+    ])));
+  }
 }
 
 class VideoTrimEditorPage extends StatefulWidget {
