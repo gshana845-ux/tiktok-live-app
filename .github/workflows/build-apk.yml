@@ -196,6 +196,24 @@ jobs:
       - name: Install packages
         run: flutter pub get
 
+      - name: Work around CameraX Java compile dependency
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          app = next((p for p in [Path("android/app/build.gradle.kts"), Path("android/app/build.gradle")] if p.exists()), None)
+          if app is None:
+              raise SystemExit("Android app Gradle file not found")
+          content = app.read_text()
+          dependency = '    implementation("androidx.concurrent:concurrent-futures:1.2.0")'
+          if "androidx.concurrent:concurrent-futures" not in content:
+              if "dependencies {" in content:
+                  content = content.replace("dependencies {", "dependencies {\\n" + dependency, 1)
+              else:
+                  content += "\\ndependencies {\\n" + dependency + "\\n}\\n"
+              app.write_text(content)
+          print("Added CameraX compile-time dependency workaround.")
+          PY
+
       - name: Export Android signing SHA fingerprints
         run: |
           mkdir -p build "$HOME/.android"
