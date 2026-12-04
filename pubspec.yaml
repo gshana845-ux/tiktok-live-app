@@ -17,6 +17,7 @@ dependencies:
   crypto: ^3.0.6
   firebase_storage: ^14.1.0
   image_picker: ^1.2.4
+  camera: ^0.11.1+2
   file_picker: ^10.3.7
   video_player: ^2.14.1
   video_trimmer: ^6.0.0
