@@ -213,14 +213,10 @@ jobs:
               raise SystemExit("Expected CameraX Gradle file not found: " + str(gradle))
 
           content = gradle.read_text()
-          dependency = '    implementation "androidx.concurrent:concurrent-futures:1.2.0"'
+          dependency = 'afterEvaluate { dependencies.add("implementation", "androidx.concurrent:concurrent-futures:1.2.0") }'
           if "androidx.concurrent:concurrent-futures" not in content:
-              marker = "dependencies {"
-              if marker not in content:
-                  raise SystemExit("CameraX plugin dependencies block not found")
-              content = content.replace(marker, marker + "\n" + dependency, 1)
-              gradle.write_text(content)
-          print("CameraX compile dependency patch applied.")
+              gradle.write_text(content.rstrip() + "\n\n" + dependency + "\n")
+          print("CameraX dependency will be added after Android plugin configuration.")
           PY
 
       - name: Export Android signing SHA fingerprints
