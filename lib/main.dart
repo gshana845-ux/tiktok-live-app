@@ -1182,6 +1182,34 @@ class _UploadVideoPageState extends State<UploadVideoPage> with WidgetsBindingOb
       const SizedBox(height: 3), Text(label, style: const TextStyle(color: Colors.white, fontSize: 10)),
     ]));
 
+  ColorFilter get _lookColorFilter {
+    switch (selectedLook) {
+      case 'Mono':
+        return const ColorFilter.matrix(<double>[
+          0.2126, 0.7152, 0.0722, 0, 0,
+          0.2126, 0.7152, 0.0722, 0, 0,
+          0.2126, 0.7152, 0.0722, 0, 0,
+          0, 0, 0, 1, 0,
+        ]);
+      case 'Warm':
+        return const ColorFilter.matrix(<double>[
+          1.12, 0, 0, 0, 12,
+          0, 1.02, 0, 0, 3,
+          0, 0, 0.82, 0, -8,
+          0, 0, 0, 1, 0,
+        ]);
+      case 'Vivid':
+        return const ColorFilter.matrix(<double>[
+          1.25, -0.10, -0.10, 0, 0,
+          -0.08, 1.20, -0.08, 0, 0,
+          -0.08, -0.08, 1.25, 0, 0,
+          0, 0, 0, 1, 0,
+        ]);
+      default:
+        return const ColorFilter.mode(Colors.transparent, BlendMode.dst);
+    }
+  }
+
   @override
   void dispose() { WidgetsBinding.instance.removeObserver(this); camera?.dispose(); caption.dispose(); super.dispose(); }
 
@@ -1190,7 +1218,7 @@ class _UploadVideoPageState extends State<UploadVideoPage> with WidgetsBindingOb
     final c = camera;
     return Scaffold(backgroundColor: Colors.black, body: SafeArea(child: Stack(children: [
       Positioned.fill(child: c != null && c.value.isInitialized
-        ? CameraPreview(c)
+        ? ColorFiltered(colorFilter: _lookColorFilter, child: CameraPreview(c))
         : Container(color: const Color(0xFF080808), child: const Center(child: Icon(Icons.camera_alt_outlined, color: Colors.white24, size: 72)))),
       if (selectedVideo != null) Positioned(top: 75, left: 12, right: 12, child: Container(padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(color: Colors.black87, border: Border.all(color: gold), borderRadius: BorderRadius.circular(12)),
@@ -1221,7 +1249,10 @@ class _UploadVideoPageState extends State<UploadVideoPage> with WidgetsBindingOb
           _mode('PHOTO', mode == 'PHOTO', () => setState(() => mode = 'PHOTO')),
           _mode('TEXT', mode == 'TEXT', () { final ctrl = TextEditingController(); showDialog(context: context, builder: (ctx) => AlertDialog(title: const Text('Text'), content: TextField(controller: ctrl), actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Done'))])); }),
         ]),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
+        const Align(alignment: Alignment.center, child: Text('Effects',
+          style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold))),
+        const SizedBox(height: 8),
         Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
           _look('Mono', Icons.filter_b_and_w),
           _look('Warm', Icons.wb_sunny_outlined),
