@@ -1185,28 +1185,28 @@ class _UploadVideoPageState extends State<UploadVideoPage> with WidgetsBindingOb
   ColorFilter get _lookColorFilter {
     switch (selectedLook) {
       case 'Mono':
-        return const ColorFilter.matrix(<double>[
+        return const ui.ColorFilter.matrix(<double>[
           0.2126, 0.7152, 0.0722, 0, 0,
           0.2126, 0.7152, 0.0722, 0, 0,
           0.2126, 0.7152, 0.0722, 0, 0,
           0, 0, 0, 1, 0,
         ]);
       case 'Warm':
-        return const ColorFilter.matrix(<double>[
+        return const ui.ColorFilter.matrix(<double>[
           1.12, 0, 0, 0, 12,
           0, 1.02, 0, 0, 3,
           0, 0, 0.82, 0, -8,
           0, 0, 0, 1, 0,
         ]);
       case 'Vivid':
-        return const ColorFilter.matrix(<double>[
+        return const ui.ColorFilter.matrix(<double>[
           1.25, -0.10, -0.10, 0, 0,
           -0.08, 1.20, -0.08, 0, 0,
           -0.08, -0.08, 1.25, 0, 0,
           0, 0, 0, 1, 0,
         ]);
       default:
-        return const ColorFilter.mode(Colors.transparent, BlendMode.dst);
+        return const ui.ColorFilter.mode(Colors.transparent, BlendMode.dst);
     }
   }
 
@@ -1515,7 +1515,7 @@ class _VideoTrimEditorPageState extends State<VideoTrimEditorPage> {
                   child: selectedColorMatrix == null
                       ? VideoViewer(trimmer: trimmer)
                       : ColorFiltered(
-                          colorFilter: ui.ColorFilter.matrix(selectedColorMatrix!),
+                          colorFilter: ui.ui.ColorFilter.matrix(selectedColorMatrix!),
                           child: VideoViewer(trimmer: trimmer),
                         ),
                 ),
